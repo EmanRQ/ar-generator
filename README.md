@@ -1,15 +1,17 @@
 # AR Generator
 
-Browser-only image-to-AR pipeline. Upload any image, compile it to a MindAR
-tracking target, then open the viewer to see a 3D object anchored to it.
+Browser-only picture → AR pipeline. Drop in any picture, it becomes a **pop-up
+card** — the visible silhouette, extruded into a thin 3D slab textured with the
+real image — and the viewer anchors that card to the picture when the camera
+sees it.
 
 ```
-index.html   ── upload / compile ──> .mind + image preview
-viewer.html  ── pick .mind ──> camera ──> 3D anchored to the image
+index.html   ── picture ──> cutout ──> extruded pop-up + shape panel + .mind
+viewer.html  ── saved session ──> camera ──> the same card, pinned to the picture
 ```
 
-Nothing is uploaded anywhere. The compile runs in the browser using tfjs +
-MindAR's inline compiler.
+Nothing is uploaded anywhere. Segmentation, geometry and the tracking-target
+compile all run in the browser.
 
 ## Commands
 
@@ -21,44 +23,80 @@ npm run preview   # serve dist/ locally
 
 ## How it flows
 
-1. Open `index.html` on your phone or laptop.
-2. Drop or pick an image. The browser compiles it — a few seconds.
-3. The page shows a preview of your image (print it, or keep it on another screen)
-   and a **Download .mind** button plus an **Open AR viewer** link.
-4. Open the viewer (the compiled .mind is already in sessionStorage, so it
-   launches automatically if you came from the upload page, or pick a .mind file
-   from disk).
-5. Point your camera at the printed/displayed image. A 3D shape appears on top.
+1. Open `index.html` on a phone.
+2. Pick a picture. The cutout, the pop-up and the shape panel appear at once;
+   the `.mind` compiles in the background.
+3. Wrong cutout? Tap the part to erase. **Undo my edits** puts it back.
+4. **Open AR viewer** — the `.mind` and the card are already in IndexedDB.
+5. Point the camera at the picture (printed, or on a second screen).
+
+## How the "3D" works
+
+There is no 3D reconstruction and no ML model in the loop. It is a silhouette
+extrusion:
+
+| step | file | what happens |
+|---|---|---|
+| mask | `card.js` | alpha, else flood-fill the background in from the border |
+| contour | `card.js` | marching squares → closed loops → RDP simplify → biggest loop wins |
+| geometry | `card.js` | `ExtrudeGeometry`, UVs projected from *image* space so the texture lands where the mask was |
+| description | `card.js` | aspect / fill / circularity → a plain-English shape name |
+
+That keeps the result exactly faithful to the picture — it *is* the picture —
+and costs a few milliseconds instead of a GPU round-trip.
 
 ## What's in it
 
 | file | role |
 |---|---|
-| `src/compile.js` | Image → .mind, inline compiler (no worker — avoids `os error 123`) |
-| `src/main.js` | Upload page: drag-drop, compile progress, preview, hand-off to viewer |
-| `src/viewer.js` | AR page: WebGL preflight, MindAR bootstrap, anchored 3D shape |
+| `src/card.js` | mask → contour → extrusion → shape description |
+| `src/compile.js` | image → `.mind`, inline compiler (no worker — avoids `os error 123`) |
+| `src/main.js` | upload page: drop, analyse, preview, hand-off |
+| `src/preview.js` | three.js viewport for the upload page |
+| `src/store.js` | IndexedDB hand-off between the two pages |
+| `src/viewer.js` | AR page: WebGL preflight, MindAR bootstrap, anchored card |
 | `vite.config.js` | HTTPS via `@vitejs/plugin-basic-ssl` (port 5180) |
 
-## Next phase
+## Shape description
 
-The 3D object in the viewer is currently a static sphere+tentacle. Planned:
+`describeShape()` reports one phrase plus two numbers:
 
-- let the user **draw or place simple 3D shapes** in the upload page
-- store them alongside the .mind (as a small JSON)
-- viewer loads both: image → track, JSON → 3D scene
+- **Wide / Tall / Square-ish** from the bounding-box aspect ratio.
+- **rectangular / round / rounded / jagged** from fill and circularity.
 
-The anchor plumbing (`addAnchor(0)`) is already there — only the editor UI
-and the JSON schema need adding.
+Circularity is *normalised against a rectangle of the same aspect* — raw
+circularity scores every rectangle at ~78% "round", which is nonsense. After
+normalisation a plain box reads as a box and an oval reads as round.
+
+## Known limits
+
+- **Cutout quality is the whole game.** A uniform border gives a clean cutout; a
+  busy or gradient border falls back to the full rectangle (a photo tile) rather
+  than guessing. Tap-to-remove covers the rest.
+- **One silhouette.** Holes and separate pieces are ignored — the largest closed
+  loop wins. A picture of a cup with a handle still reads as one shape; a picture
+  of three separate objects keeps only the biggest.
+- **Tracking quality is not checked yet.** MindAR tracks texture, not objects. A
+  flat or blurry picture compiles fine and then tracks badly. This is the next
+  thing to fix before a non-technical user touches it.
+- The card is scaled so its longest side is 1 MindAR unit (≈ the target's width).
+  Tall pictures therefore overhang the target.
 
 ## Gotchas
 
 - The cert is self-signed (localhost only). A phone on the LAN gets a
-  name-mismatch warning → tap **Advanced → Proceed** once per device. For a
-  production deploy, swap in a proper cert or a tunnel.
+  name-mismatch warning → **Advanced → Proceed** once per device.
 - MindAR hard-requires WebGL and *hangs* if it isn't there. `viewer.js` runs a
-  preflight that throws a readable error instead.
+  preflight and a start timeout that throws a readable error instead.
 - `canvas` (the npm package) is pulled in by MindAR's dependency tree and fails
-  to install on this machine — `--ignore-scripts` skips its native build, which
-  we don't need.
-- `three` is pinned to `^0.160.1` because MindAR imports `sRGBEncoding`,
-  removed in later releases.
+  to install here — `--ignore-scripts` skips its native build, which we don't use.
+- `three` is pinned to `^0.160.1` because MindAR imports `sRGBEncoding`, removed
+  in later releases.
+- `@tensorflow/tfjs` is imported by `compile.js` but is only present because
+  `mind-ar` depends on it. It should be a direct dependency.
+
+## Next phase
+
+- A tracking-quality check on the picture before compiling.
+- Cards: saved shape + editable text alongside the `.mind`.
+- Calm visual mode for the learning use case.
