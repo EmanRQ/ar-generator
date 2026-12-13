@@ -1,9 +1,11 @@
-// viewer.js — anchor 3D to a .mind target.
+// viewer.js — pin the extruded card to a .mind target.
 //
 // MindAR hard-requires WebGL and *hangs* instead of rejecting when it isn't
 // available (tfjs can't init). preflightWebGL() catches that up front.
 import * as THREE from 'three';
 import 'mind-ar/dist/mindar-image-three.prod.js';
+import { fromJSON } from './card.js';
+import { loadSession } from './store.js';
 
 const { MindARThree } = window.MINDAR?.IMAGE ?? {};
 const arEl = document.getElementById('ar');
@@ -20,13 +22,15 @@ function preflightWebGL() {
   if (!gl) throw new Error('WebGL is not available in this browser.');
 }
 
-function bytesToBase64(bytes) {
-  let binary = '';
-  const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
-  }
-  return btoa(binary);
+function showError(message) {
+  errEl.textContent = message;
+  bootEl.hidden = false;
+  hudEl.hidden = true;
+}
+
+/** Error objects from the camera stack are sometimes plain `undefined`. */
+function reason(err, fallback) {
+  return err?.message ?? (typeof err === 'string' ? err : null) ?? fallback;
 }
 
 /**
@@ -35,16 +39,34 @@ function bytesToBase64(bytes) {
 function startWithTimeout(mindar, ms = 15_000) {
   let timer;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`tracking timed out after ${ms/1000}s — camera permission denied or no WebGL`)), ms);
+    timer = setTimeout(
+      () => reject(new Error(`tracking timed out after ${ms / 1000}s — camera permission denied or no WebGL`)),
+      ms,
+    );
   });
   return Promise.race([mindar.start(), timeout]).finally(() => clearTimeout(timer));
 }
 
-async function run(targetSrc, targetName) {
+/** Fallback object for when we have a .mind but no card data. */
+function fallbackShape() {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.SphereGeometry(0.3, 32, 24),
+    new THREE.MeshStandardMaterial({
+      color: 0x35e0ff, metalness: 0.2, roughness: 0.4,
+      emissive: 0x35e0ff, emissiveIntensity: 0.2,
+    }),
+  );
+  body.position.y = 0.32;
+  group.add(body);
+  return group;
+}
+
+async function run(targetSrc, targetName, card) {
   try {
     preflightWebGL();
   } catch (err) {
-    errEl.textContent = err.message;
+    showError(reason(err, 'WebGL is not available in this browser.'));
     return;
   }
 
@@ -65,34 +87,31 @@ async function run(targetSrc, targetName) {
 
   const { renderer, scene, camera } = mindar;
 
-  scene.add(new THREE.HemisphereLight(0xbfe6ff, 0x201008, 1.2));
-  const key = new THREE.DirectionalLight(0xffffff, 2.0);
-  key.position.set(1.4, 3, 2.6);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x30364a, 1.6));
+  const key = new THREE.DirectionalLight(0xffffff, 2.4);
+  key.position.set(1.3, 1.8, 2.6);
   scene.add(key);
+  const fill = new THREE.DirectionalLight(0x8fb6ff, 0.9);
+  fill.position.set(-2, -0.6, 1.2);
+  scene.add(fill);
 
-  // The 3D object anchored to the image. A simple spinning shape — swap this
-  // for whatever the project needs (extruded outline, model, etc.).
   const anchor = mindar.addAnchor(0);
-  const shape = new THREE.Group();
 
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: 0x35e0ff, metalness: 0.2, roughness: 0.4,
-    emissive: 0x35e0ff, emissiveIntensity: 0.2,
-  });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 24), bodyMat);
-  body.scale.y = 0.85;
-  body.position.y = 0.32;
-  shape.add(body);
+  let object;
+  if (card) {
+    try {
+      const built = await fromJSON(card);
+      object = built.mesh;
+      if (built.shape?.title) statusEl.textContent = built.shape.title.toLowerCase() + ' — searching…';
+    } catch (err) {
+      console.error('card failed to build', err);
+    }
+  }
+  if (!object) object = fallbackShape();
 
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.38, 0.03, 16, 48),
-    new THREE.MeshStandardMaterial({ color: 0xff5a3c, metalness: 0.3, roughness: 0.35 })
-  );
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.01;
-  shape.add(ring);
-
-  anchor.group.add(shape);
+  // Sit the card above the target plane so it reads as a pop-up, not a decal.
+  object.position.y = 0.5;
+  anchor.group.add(object);
 
   anchor.onTargetFound = () => {
     statusEl.textContent = `locked${targetName ? ' — ' + targetName : ''}`;
@@ -105,17 +124,16 @@ async function run(targetSrc, targetName) {
     await startWithTimeout(mindar);
   } catch (err) {
     console.error(err);
-    errEl.textContent = err.message;
-    bootEl.hidden = false;
-    hudEl.hidden = true;
+    showError(reason(err, 'the camera could not start — check the permission and try again'));
     return;
   }
 
   const clock = new THREE.Clock();
+  const baseY = object.position.y;
   renderer.setAnimationLoop(() => {
     const t = clock.getElapsedTime();
-    shape.rotation.y = t * 0.5;
-    shape.position.y = Math.sin(t * 1.6) * 0.02;
+    object.position.y = baseY + Math.sin(t * 1.4) * 0.012;
+    object.rotation.y = Math.sin(t * 0.7) * 0.12;
     renderer.render(scene, camera);
   });
 }
@@ -131,18 +149,27 @@ fileEl.addEventListener('change', () => {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
-    const bytes = new Uint8Array(reader.result);
-    run(URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' })),
-        file.name.replace(/\.[^.]+$/, ''));
+    const url = URL.createObjectURL(new Blob([reader.result], { type: 'application/octet-stream' }));
+    run(url, file.name.replace(/\.[^.]+$/, ''), null);
   };
   reader.readAsArrayBuffer(file);
 });
 
-// If the generator just produced a target, auto-launch.
-const cached = sessionStorage.getItem('ar-target');
-const cachedName = sessionStorage.getItem('ar-target-name') ?? null;
-if (cached && MindARThree) {
-  run(cached, cachedName);
-} else if (!MindARThree) {
-  errEl.textContent = 'MindAR failed to load. This build needs a browser with WebGL.';
-}
+(async function boot() {
+  if (!MindARThree) {
+    showError('MindAR failed to load. This build needs a browser with WebGL.');
+    return;
+  }
+
+  let session;
+  try {
+    session = await loadSession();
+  } catch (err) {
+    console.warn('could not read the saved session', err);
+  }
+
+  if (session?.mind) {
+    const url = URL.createObjectURL(session.mind);
+    run(url, session.name ?? null, session.card ?? null);
+  }
+})();

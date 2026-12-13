@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AR Generator</title>
   <style>
-    :root { --ink:#0b0d12; --paper:#f4f6fb; --accent:#35e0ff; --hot:#ff5a3c; --dim:#6b7488; }
+    :root { --ink:#0b0d12; --paper:#f4f6fb; --accent:#35e0ff; --hot:#ff5a3c; --dim:#6b7488;
+      --line:rgba(255,255,255,.1); --panel:rgba(255,255,255,.04); }
     * { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; background: var(--ink); color: var(--paper);
-      font-family: "Segoe UI", system-ui, sans-serif; }
+      font-family: "Segoe UI", system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
 
     header { padding: 2rem 1.5rem 1rem; }
     header h1 { font-size: clamp(28px, 5vmin, 48px); margin: 0; letter-spacing: -0.02em; }
@@ -19,7 +20,7 @@
     /* ---------- upload zone ---------- */
     .drop {
       border: 2px dashed rgba(255,255,255,.18); border-radius: 20px; padding: 3rem 2rem;
-      text-align: center; cursor: pointer;
+      text-align: center; cursor: pointer; display: block;
       transition: border-color .15s ease, background .15s ease;
     }
     .drop:hover, .drop.dragover { border-color: var(--accent); background: rgba(53,224,255,.06); }
@@ -28,36 +29,53 @@
     input[type=file] { display: none; }
 
     /* ---------- progress ---------- */
-    #progress { display: none; margin-top: 2rem; text-align: center; }
+    #progress { display: none; margin-top: 1.5rem; text-align: center; }
     #progress.visible { display: block; }
     progress { width: min(460px, 90%); height: 14px; accent-color: var(--accent); }
     #status { color: var(--dim); margin-top: 0.8rem; font-size: 14px; }
 
     /* ---------- result ---------- */
-    #result { display: none; margin-top: 2.5rem; }
-    #result.visible { display: grid; gap: 1.5rem; }
-    .preview-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-    @media (min-width: 720px) { .preview-wrap { grid-template-columns: 1fr 1fr; } }
+    #result { display: none; margin-top: 2rem; }
+    #result.visible { display: grid; gap: 1.25rem; grid-template-columns: 1fr; }
+    @media (min-width: 860px) { #result.visible { grid-template-columns: 1fr 1fr; } }
 
-    .card {
-      background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
-      border-radius: 16px; padding: 1.5rem;
-    }
-    .card h3 { margin: 0 0 0.8rem; font-size: 15px; color: var(--accent); letter-spacing: .16em;
+    .card { background: var(--panel); border: 1px solid var(--line);
+      border-radius: 16px; padding: 1.25rem; min-width: 0; }
+    .card.wide { grid-column: 1 / -1; }
+    .card h3 { margin: 0 0 0.9rem; font-size: 13px; color: var(--accent); letter-spacing: .16em;
       text-transform: uppercase; }
-    .card img { width: 100%; border-radius: 10px; background: #000; display: block; }
-    .card .note { color: var(--dim); font-size: 13px; margin: 0.8rem 0 0; }
+    .card img, .card canvas { width: 100%; border-radius: 10px; display: block; }
+    .card img { background: repeating-conic-gradient(#1a1d26 0% 25%, #22252f 0% 50%) 50% / 20px 20px; }
+    #preview { background: repeating-conic-gradient(#1a1d26 0% 25%, #22252f 0% 50%) 50% / 20px 20px;
+      cursor: crosshair; touch-action: manipulation; }
+    .card .note { color: var(--dim); font-size: 13px; margin: 0.8rem 0 0; line-height: 1.5; }
+    .link-btn { display: block; margin-top: .5rem; padding: 0; border: 0; background: none;
+      color: var(--accent); font: inherit; font-size: 13px; text-decoration: underline;
+      cursor: pointer; }
+
+    /* ---------- 3d preview ---------- */
+    #preview3d { width: 100%; aspect-ratio: 4 / 3; display: block; border-radius: 12px;
+      background: radial-gradient(circle at 50% 35%, #1b2030 0%, #0b0d12 70%);
+      touch-action: none; cursor: grab; }
+    #preview3d:active { cursor: grabbing; }
+
+    /* ---------- data panel ---------- */
+    .shape-title { font-size: clamp(20px, 3.4vmin, 28px); font-weight: 700; margin: 0 0 .2rem;
+      letter-spacing: -0.01em; }
+    #maskNote { color: var(--dim); font-size: 13px; margin: 0 0 1rem; }
+    dl.stats { display: grid; grid-template-columns: max-content 1fr; gap: .55rem 1.25rem;
+      margin: 0; font-size: 14px; }
+    dl.stats dt { color: var(--dim); }
+    dl.stats dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
 
     .actions { display: flex; gap: 0.8rem; flex-wrap: wrap; }
     .btn {
       padding: 0.85rem 1.5rem; border-radius: 10px; border: 0; cursor: pointer;
       font-weight: 700; font-size: 15px; font-family: inherit;
-      background: var(--accent); color: #04121a;
+      background: var(--accent); color: #04121a; text-decoration: none; display: inline-block;
     }
-    .btn.ghost { background: transparent; color: var(--paper);
-      border: 1px solid rgba(255,255,255,.24); }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn[download] { text-decoration: none; display: inline-block; }
+    .btn.ghost { background: transparent; color: var(--paper); border: 1px solid rgba(255,255,255,.24); }
+    .btn[aria-disabled="true"] { opacity: .4; pointer-events: none; }
 
     footer { color: var(--dim); font-size: 12px; padding: 1rem 1.5rem 2rem; }
   </style>
@@ -65,36 +83,49 @@
 <body>
   <header>
     <h1>AR Generator</h1>
-    <p>Upload any image. The browser compiles it into an AR tracking target, and a viewer opens that anchors 3D to it. Nothing leaves this device.</p>
+    <p>Upload a picture. It becomes a pop-up card you can pin to the world with your camera. Nothing leaves this device.</p>
   </header>
 
   <main>
     <label class="drop" id="drop">
-      <b>Drop an image here, or click to choose</b>
-      <span>PNG, JPG, or a photo — anything with enough detail to track.</span>
+      <b>Drop a picture here, or tap to choose</b>
+      <span>A photo, a drawing, a logo — clean backgrounds give the cleanest pop-up.</span>
       <input type="file" id="file" accept="image/*" />
     </label>
 
     <div id="progress">
       <progress id="bar" value="0" max="100"></progress>
-      <div id="status">compiling…</div>
+      <div id="status">starting…</div>
     </div>
 
     <div id="result">
-      <div class="preview-wrap">
-        <div class="card">
-          <h3>Your image</h3>
-          <img id="preview" alt="" />
-          <p class="note">Print this (or keep it open on another screen). Point the AR viewer's camera at it to lock.</p>
+      <div class="card">
+        <h3>Your picture</h3>
+        <canvas id="preview"></canvas>
+        <p class="note">Tap the part you want <b>removed</b> (usually the background). It updates immediately.
+          <button id="resetCut" class="link-btn" hidden>Undo my edits</button></p>
+      </div>
+
+      <div class="card">
+        <h3>Pop-up</h3>
+        <canvas id="preview3d"></canvas>
+        <p class="note">Drag to spin. This is the exact object the camera will place on your picture.</p>
+      </div>
+
+      <div class="card wide">
+        <h3>What we see</h3>
+        <p class="shape-title" id="shapeTitle">—</p>
+        <p id="maskNote">—</p>
+        <dl class="stats" id="shapeStats"></dl>
+      </div>
+
+      <div class="card wide">
+        <h3>Scan it</h3>
+        <div class="actions">
+          <a id="download" class="btn ghost" download="target.mind" aria-disabled="true">Download .mind</a>
+          <a id="openViewer" class="btn" href="./viewer.html" aria-disabled="true">Open AR viewer</a>
         </div>
-        <div class="card">
-          <h3>AR target</h3>
-          <p class="note">Compiled by the browser — same file the viewer uses. Keep it if you want to revisit later.</p>
-          <div class="actions" style="margin-top: 1rem;">
-            <a id="download" class="btn ghost" download="target.mind">Download .mind</a>
-            <a id="openViewer" class="btn" href="./viewer.html">Open AR viewer</a>
-          </div>
-        </div>
+        <p class="note" id="scanNote">Print the picture, or keep it open on a second screen, then point the viewer's camera at it.</p>
       </div>
     </div>
   </main>
