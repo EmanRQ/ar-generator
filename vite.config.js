@@ -20,6 +20,32 @@ const https = fs.existsSync(certPath) && fs.existsSync(keyPath)
   ? { cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) }
   : undefined;
 
+// Receives tiny diagnostic posts from the client (e.g. why the camera failed)
+// and appends them to .diag.log so a phone on the tailnet can be debugged
+// without a remote console.
+function diagPlugin() {
+  const handler = (req, res) => {
+    if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > 20000) req.destroy();
+    });
+    req.on('end', () => {
+      try {
+        fs.appendFileSync(path.join(root, '.diag.log'), `${new Date().toISOString()} ${body}\n`);
+      } catch { /* logging must never break the page */ }
+      res.statusCode = 204;
+      res.end();
+    });
+  };
+  return {
+    name: 'ar-diag',
+    configureServer(server) { server.middlewares.use('/__diag', handler); },
+    configurePreviewServer(server) { server.middlewares.use('/__diag', handler); },
+  };
+}
+
 export default defineConfig({
   base: './',
   build: {
@@ -31,7 +57,7 @@ export default defineConfig({
       },
     },
   },
-  plugins: https ? [] : [basicSsl()],
+  plugins: [...(https ? [] : [basicSsl()]), diagPlugin()],
   server: {
     port: 5180, strictPort: true, host: true,
     allowedHosts: true,

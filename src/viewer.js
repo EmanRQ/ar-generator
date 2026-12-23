@@ -61,6 +61,84 @@ function cameraBlocked() {
   return !window.isSecureContext || !navigator.mediaDevices?.getUserMedia;
 }
 
+/**
+ * Ask for the camera directly, so we get the REAL error name/message. MindAR
+ * swallows getUserMedia rejections (it rejects with `undefined`), which leaves
+ * the UI with nothing useful to say.
+ */
+function probeCamera() {
+  return new Promise((resolve) => {
+    const md = navigator.mediaDevices;
+    if (!md?.getUserMedia) {
+      resolve({ ok: false, name: 'NoMediaDevices', message: 'navigator.mediaDevices.getUserMedia is unavailable' });
+      return;
+    }
+    md.getUserMedia({ audio: false, video: { facingMode: 'environment' } })
+      .then((stream) => {
+        stream.getTracks().forEach((track) => track.stop());
+        resolve({ ok: true });
+      })
+      .catch((err) => {
+        resolve({ ok: false, name: err?.name || 'Error', message: err?.message || String(err) });
+      });
+  });
+}
+
+function errorHint(detail) {
+  if (cameraBlocked()) {
+    return 'The browser is blocking the camera because this page is not on a trusted HTTPS address. Open the site through the trusted Tailscale link, then tap Try camera again.';
+  }
+  if (/NotAllowed|Permission|Security/i.test(detail)) {
+    return 'Camera permission is blocked for this site. In the browser tap the site settings / lock icon → Camera → Allow, then tap Try camera again.';
+  }
+  if (/NotFound|DevicesNotFound/i.test(detail)) {
+    return 'No camera was found on this device.';
+  }
+  if (/NotReadable|TrackStart|Abort/i.test(detail)) {
+    return 'The camera is busy in another app or could not start. Close other camera apps and tap Try camera again.';
+  }
+  if (/timed out/i.test(detail)) {
+    return 'The camera took too long to start. Tap Try camera again.';
+  }
+  return 'The camera did not start. Allow the camera for this site if asked, then tap Try camera again.';
+}
+
+async function envInfo() {
+  const info = {
+    href: location.href,
+    secure: window.isSecureContext,
+    mediaDevices: !!navigator.mediaDevices,
+    getUserMedia: !!navigator.mediaDevices?.getUserMedia,
+    ua: navigator.userAgent,
+  };
+  try {
+    if (navigator.permissions?.query) {
+      info.cameraPerm = (await navigator.permissions.query({ name: 'camera' })).state;
+    }
+  } catch (err) {
+    info.cameraPerm = 'err:' + (err?.name || err);
+  }
+  try {
+    const devices = await navigator.mediaDevices?.enumerateDevices?.();
+    info.cameras = (devices || []).filter((d) => d.kind === 'videoinput').length;
+  } catch { /* enumerateDevices unavailable */ }
+  return info;
+}
+
+/** Best-effort diagnostic sent to the dev/preview server (.diag.log). */
+function postDiag(event, extra = {}) {
+  envInfo().then((info) => {
+    try {
+      fetch(new URL('./__diag', location.href), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ event, ...info, ...extra }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch { /* ignore */ }
+  }).catch(() => {});
+}
+
 /** Fallback object for when we have a .mind but no card data. */
 function fallbackShape() {
   const group = new THREE.Group();
@@ -92,9 +170,7 @@ function showBoot({ state, detail = '' }) {
     pickLabelEl.classList.remove('hidden');
   } else if (state === 'error') {
     bootTitleEl.textContent = 'Your picture is here — the camera is not';
-    bootTextEl.textContent = cameraBlocked()
-      ? 'The browser is blocking the camera because this page is not on a trusted HTTPS address. Open the site through the trusted Tailscale link, then tap Try camera again.'
-      : 'The camera did not start. Allow the camera for this site if asked, then tap Try camera again.';
+    bootTextEl.textContent = errorHint(detail);
     retryBtnEl.classList.remove('hidden');
     pickLabelEl.textContent = 'Or open a different .mind file';
     pickLabelEl.classList.remove('hidden');
@@ -189,8 +265,23 @@ async function run(targetSrc, targetName, card, { saved = false } = {}) {
     await startWithTimeout(mindar);
   } catch (err) {
     console.error(err);
-    const detail = reason(err, 'the camera could not start');
+    const first = reason(err, 'camera could not start');
     await stopCurrent();
+
+    // MindAR rejects with `undefined` when getUserMedia fails, so ask the
+    // browser directly to find out what actually went wrong.
+    let kind = 'no-media-devices';
+    let detail = first;
+    if (navigator.mediaDevices?.getUserMedia) {
+      const probe = await probeCamera();
+      if (probe.ok) {
+        kind = 'mindar-failed-probe-ok';
+      } else {
+        kind = 'getusermedia-failed';
+        detail = `${probe.name}: ${probe.message}`;
+      }
+    }
+    postDiag('camera-failed', { kind, detail, first });
     showBoot({ state: 'error', detail });
     return;
   }
@@ -242,6 +333,8 @@ fileEl.addEventListener('change', () => {
   } catch (err) {
     console.warn('could not read the saved session', err);
   }
+
+  postDiag('boot', { hasSession: !!session?.mind, path: location.pathname });
 
   if (session?.mind) {
     session.url = URL.createObjectURL(session.mind);
