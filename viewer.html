@@ -7,6 +7,8 @@
   <style>
     :root { --accent:#35e0ff; --paper:#f4f6fb; --hot:#ff5a3c; --dim:#8d96a8; }
     * { box-sizing: border-box; }
+    /* Author `display:` rules below would otherwise beat the UA [hidden] rule */
+    [hidden] { display: none !important; }
     html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
       font-family: "Segoe UI", system-ui, sans-serif; color: var(--paper); }
 
