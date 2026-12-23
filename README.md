@@ -50,12 +50,22 @@ and costs a few milliseconds instead of a GPU round-trip.
 | file | role |
 |---|---|
 | `src/card.js` | mask → contour → extrusion → shape description |
+| `src/heic.js` | HEIC/HEIF → JPEG fallback via libheif WASM (lazy) |
 | `src/compile.js` | image → `.mind`, inline compiler (no worker — avoids `os error 123`) |
 | `src/main.js` | upload page: drop, analyse, preview, hand-off |
 | `src/preview.js` | three.js viewport for the upload page |
 | `src/store.js` | IndexedDB hand-off between the two pages |
 | `src/viewer.js` | AR page: WebGL preflight, MindAR bootstrap, anchored card |
 | `vite.config.js` | HTTPS via `@vitejs/plugin-basic-ssl` (port 5180) |
+
+## Formats
+
+Any picture the browser can open works (JPEG, PNG, WebP, GIF…). **HEIC/HEIF
+photos also work** — the format iPhones and many Android "high efficiency"
+camera modes save — even though Chrome cannot read HEIC natively. They are
+decoded in the browser with a WebAssembly build of libheif (`src/heic.js`) and
+re-encoded to JPEG automatically; the ~2 MB decoder is lazy-loaded only when a
+HEIC picture is actually picked, so normal uploads never pay for it.
 
 ## Shape description
 

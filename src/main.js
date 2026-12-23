@@ -4,6 +4,7 @@ import { compileImageTarget } from './compile.js';
 import { analyse, removeRegion, toJSON } from './card.js';
 import { createPreview } from './preview.js';
 import { saveSession } from './store.js';
+import { convertHeic, isHeic } from './heic.js';
 
 const dropEl = document.getElementById('drop');
 const fileEl = document.getElementById('file');
@@ -54,32 +55,44 @@ function looksLikeImage(file) {
   return file.type ? file.type.startsWith('image/') : IMAGE_EXT.test(file.name || '');
 }
 
-function looksHeic(file) {
-  return /hei[cf]/i.test(file.type || '') || /\.(heic|heif)$/i.test(file.name || '');
-}
-
 /**
- * Decode a picked file. Falls back to createImageBitmap for formats the <img>
- * element refuses, and always says *what* failed so a phone screenshot is
- * enough to diagnose it.
+ * Decode a picked file to something drawable: <img> first, then
+ * createImageBitmap, then a HEIC→JPEG conversion via WebAssembly for the
+ * phone-photo format the browser cannot read itself.
  */
-async function openPicture(file) {
+async function openPicture(file, onConvert) {
   const url = URL.createObjectURL(file);
   try {
     return await loadImageEl(url);
-  } catch (err) {
-    if (looksHeic(file)) {
-      throw new Error('HEIC photos cannot be opened by this browser. Use “Take photo”, or set the camera to JPEG and try again.');
-    }
-    try {
-      return await createImageBitmap(file);
-    } catch {
-      const kb = Math.max(1, Math.round((file.size || 0) / 1024));
-      throw new Error(`could not open “${file.name || 'picture'}” (${file.type || 'unknown type'}, ${kb} KB). Try a JPEG or a screenshot of it.`);
-    }
+  } catch {
+    // fall through to the other decoders
   } finally {
     URL.revokeObjectURL(url);
   }
+
+  try {
+    return await createImageBitmap(file);
+  } catch {
+    // fall through
+  }
+
+  if (isHeic(file)) {
+    try {
+      onConvert?.();
+      const jpeg = await convertHeic(file);
+      const jpegUrl = URL.createObjectURL(jpeg);
+      try {
+        return await loadImageEl(jpegUrl);
+      } finally {
+        URL.revokeObjectURL(jpegUrl);
+      }
+    } catch (err) {
+      console.warn('HEIC conversion failed', err);
+    }
+  }
+
+  const kb = Math.max(1, Math.round((file.size || 0) / 1024));
+  throw new Error(`could not open “${file.name || 'picture'}” (${file.type || 'unknown type'}, ${kb} KB). Try a screenshot of it or a different photo.`);
 }
 
 const MASK_NOTES = {
@@ -165,7 +178,7 @@ async function handleFile(file) {
 
   let img;
   try {
-    img = await openPicture(file);
+    img = await openPicture(file, () => report('converting HEIC photo…'));
   } catch (err) {
     if (id !== runId) return;
     console.error(err);
