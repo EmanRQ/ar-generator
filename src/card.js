@@ -128,7 +128,7 @@ function borderUniformity(imageData) {
 export function buildMask(imageData, { tolerance = 52, uniformityLimit = 20 } = {}) {
   const { data, width: w, height: h } = imageData;
   const n = w * h;
-  const full = new Uint8Array(n).fill(1);
+  const empty = () => ({ mask: new Uint8Array(n), method: 'none' });
 
   // 1. transparent PNG / WebP cutout — trust it.
   let hasAlpha = false;
@@ -142,7 +142,9 @@ export function buildMask(imageData, { tolerance = 52, uniformityLimit = 20 } = 
   }
 
   // 2. Only attempt a cutout when the border actually looks like a background.
-  if (borderUniformity(imageData) > uniformityLimit) return { mask: full, method: 'full' };
+  // If we cannot identify one, start with NOTHING selected: the green
+  // "Select wanted" brush is then how the user paints the object they want.
+  if (borderUniformity(imageData) > uniformityLimit) return empty();
 
   // 3. flood the background in from the edges.
   const bg = magicWand(imageData, borderSeeds(w, h), tolerance);
@@ -151,7 +153,7 @@ export function buildMask(imageData, { tolerance = 52, uniformityLimit = 20 } = 
   const kept = 1 - bgCount / n;
 
   // If the wand ate the subject, or left a sliver, don't pretend it worked.
-  if (kept < 0.04 || kept > 0.995) return { mask: full, method: 'full' };
+  if (kept < 0.04 || kept > 0.995) return empty();
 
   const mask = new Uint8Array(n);
   for (let p = 0; p < n; p++) mask[p] = bg[p] ? 0 : 1;
@@ -455,8 +457,16 @@ export function analyse(img, { tolerance = 52, depth = 0.14 } = {}) {
   const h = canvas.height;
 
   const { mask, method } = buildMask(imageData, { tolerance });
-  const loop = largestLoop(mask, w, h);
-  if (!loop) throw new Error('could not find a shape in that image');
+  const loop = method === 'none' ? null : largestLoop(mask, w, h);
+
+  if (!loop) {
+    // No automatic cutout: start with an empty selection. The user paints
+    // the wanted object with the green "Select wanted" brush.
+    return {
+      canvas, imageData, mask, method, w, h,
+      loop: null, shape: null, colour: new THREE.Color(0x2a2f3a), mesh: null,
+    };
+  }
 
   const shape = describeShape(loop, w, h);
   const colour = edgeColour(imageData, mask);
@@ -519,6 +529,7 @@ export function addStrokePoints(stroke, points) {
   const alphaAt = (p) => imageData.data[p * 4 + 3];
 
   for (const [px, py] of points) {
+    stroke.points = (stroke.points || 0) + 1;
     if (tol > 0) {
       const x = Math.round(px);
       const y = Math.round(py);
@@ -545,17 +556,27 @@ export function addStrokePoints(stroke, points) {
 }
 
 /**
- * Turn a mask into a full result (loop → shape → mesh). Null if nothing usable
- * is left to trace.
+ * Turn a mask into a full result (loop → shape → mesh). An empty (or
+ * untraceable) mask is a valid state: nothing selected yet, no shape/mesh.
  */
 export function rebuildFromMask(result, mask) {
   const { canvas, imageData, w, h } = result;
   let left = 0;
   for (let p = 0; p < mask.length; p++) left += mask[p];
-  if (left < mask.length * 0.02) return null;
+
+  const blank = () => ({
+    ...result,
+    mask,
+    loop: null,
+    shape: null,
+    colour: new THREE.Color(0x2a2f3a),
+    mesh: null,
+  });
+
+  if (left === 0) return blank();
 
   const loop = largestLoop(mask, w, h);
-  if (!loop) return null;
+  if (!loop) return blank();
 
   const shape = describeShape(loop, w, h);
   const colour = edgeColour(imageData, mask);

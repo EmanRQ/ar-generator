@@ -24,6 +24,7 @@ const undoBtnEl = document.getElementById('undoBtn');
 const assistNoteEl = document.getElementById('assistNote');
 const brushKeepEl = document.getElementById('brushKeep');
 const brushRemoveEl = document.getElementById('brushRemove');
+const editHintEl = document.getElementById('editHint');
 const historySectionEl = document.getElementById('history');
 const historyListEl = document.getElementById('historyList');
 
@@ -57,10 +58,34 @@ function setBrushMode(mode) {
   brushKeepEl.setAttribute('aria-pressed', String(keep));
   brushRemoveEl.classList.toggle('active', !keep);
   brushRemoveEl.setAttribute('aria-pressed', String(!keep));
+  showEditHint('');
 }
 brushKeepEl.addEventListener('click', () => setBrushMode('keep'));
 brushRemoveEl.addEventListener('click', () => setBrushMode('remove'));
 setBrushMode('keep');
+
+function showEditHint(text) {
+  editHintEl.hidden = !text;
+  editHintEl.textContent = text;
+}
+
+/** Tiny diagnostic post (server writes it to .diag.log). */
+function logDiag(event, extra = {}) {
+  try {
+    fetch(new URL('./__diag', location.href), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ event, href: location.href, ...extra }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch { /* ignore */ }
+}
+
+function countChanged(a, b) {
+  let n = 0;
+  for (let p = 0; p < a.length; p++) if (a[p] !== b[p]) n++;
+  return n;
+}
 
 function assistLevel() {
   if (undoCount >= 5) return 0;
@@ -144,8 +169,8 @@ async function openPicture(file, onConvert) {
 
 const MASK_NOTES = {
   alpha: 'Kept the transparent part of the picture — the cutout was already in the file.',
-  wand: 'We removed the background automatically. Brush over anything that should go.',
-  full: 'That picture has no obvious background to remove, so we kept all of it. Brush over what should go.',
+  wand: 'We removed the background automatically. Green adds to the object; red cuts away.',
+  none: 'We could not spot the object automatically, so nothing is selected yet. Paint over what you want with the green Select wanted brush.',
 };
 
 dropEl.addEventListener('dragover', (e) => {
@@ -190,14 +215,22 @@ function eventToPoint(e) {
 function commitStroke(s) {
   const next = rebuildFromMask(result, s.next);
   if (!next) {
-    // The stroke would have erased the entire shape — undo the preview.
     paintMaskedImage();
     return;
   }
+  const changed = countChanged(result.mask, s.next);
   history.push(result.mask);
   result = next;
   updateEditUi();
+  logDiag('stroke', { mode: brushMode, points: s.points || 0, changed, hasShape: !!result.shape });
   showResult();
+  if (changed === 0) {
+    showEditHint(brushMode === 'keep'
+      ? 'Nothing added there — that part is already selected. Paint somewhere faded, or use red to cut part away.'
+      : 'Nothing removed there — that part is already cut away. Use green to select it again.');
+  } else {
+    showEditHint('');
+  }
 }
 
 previewEl.addEventListener('pointerdown', (e) => {
@@ -257,6 +290,7 @@ undoBtnEl.addEventListener('click', () => {
   if (!restored) return;
   result = restored;
   undoCount++;
+  showEditHint('');
   updateEditUi();
   showResult();
 });
@@ -268,6 +302,7 @@ resetCutEl.addEventListener('click', () => {
   result = fresh;
   history = [];
   undoCount = 0;
+  showEditHint('');
   updateEditUi();
   showResult();
 });
@@ -316,6 +351,7 @@ async function handleFile(file) {
     lastPoint = null;
     setBrushMode('keep');
     updateEditUi();
+    logDiag('picture', { method: result.method, coverage: result.shape?.coverage ?? 0 });
   } catch (err) {
     if (id !== runId) return;
     console.error(err);
@@ -344,7 +380,7 @@ async function handleFile(file) {
 
     await handOff(id);
     if (id !== runId) return;
-    setReady(true);
+    setReady(Boolean(cardJson));
     progressEl.classList.remove('visible');
   } catch (err) {
     if (id !== runId) return;
@@ -360,7 +396,11 @@ async function handleFile(file) {
 function paintMaskedImage(mask = result.mask) {
   const { imageData, w, h } = result;
   const out = new ImageData(new Uint8ClampedArray(imageData.data), w, h);
-  for (let p = 0; p < mask.length; p++) out.data[p * 4 + 3] = mask[p] ? 255 : 0;
+  const GHOST = 80; // unselected picture stays faintly visible so it can be painted
+  for (let p = 0; p < mask.length; p++) {
+    if (mask[p]) { out.data[p * 4 + 3] = 255; continue; }
+    out.data[p * 4 + 3] = imageData.data[p * 4 + 3] >= 24 ? GHOST : 0;
+  }
 
   if (previewEl.width !== w || previewEl.height !== h) {
     previewEl.width = w;
@@ -377,10 +417,22 @@ function showResult() {
   paintMaskedImage();
   viewer.setMesh(result.mesh);
 
+  if (!result.shape) {
+    shapeTitleEl.textContent = 'Nothing selected yet';
+    maskNoteEl.textContent = MASK_NOTES.none;
+    shapeStatsEl.replaceChildren();
+    cardJson = null;
+    resultEl.classList.add('visible');
+    setReady(false);
+    return;
+  }
+
   shapeTitleEl.textContent = result.shape.title;
+  const methodNote = result.method === 'none'
+    ? 'You are painting the object by hand. Green adds parts; red cuts them away.'
+    : (MASK_NOTES[result.method] ?? '');
   maskNoteEl.textContent =
-    (MASK_NOTES[result.method] ?? MASK_NOTES.full) +
-    ` The shape covers ${result.shape.coverage}% of the picture.`;
+    methodNote + ` The shape covers ${result.shape.coverage}% of the picture.`;
 
   shapeStatsEl.replaceChildren(
     ...result.shape.stats.flatMap(({ label, value }) => {
@@ -394,6 +446,7 @@ function showResult() {
 
   resultEl.classList.add('visible');
   cardJson = toJSON(result);
+  setReady(Boolean(mindBlob && cardJson));
   void handOff(runId); // keep the viewer's saved card in sync with edits
 }
 
@@ -413,7 +466,7 @@ async function handOff(id) {
 
   // Once the .mind exists the picture is complete enough to be kept in the
   // 24-hour history; later brush edits update the same entry.
-  if (mindBlob && cardJson && resetMask && result) {
+  if (mindBlob && cardJson && resetMask && result && result.shape) {
     if (!historyId) {
       historyId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       historyCreatedAt = Date.now();
@@ -530,10 +583,12 @@ async function loadHistoryEntry(entry) {
   historyId = entry.id;
   historyCreatedAt = entry.createdAt;
   setBrushMode('keep');
+  showEditHint('');
   updateEditUi();
   progressEl.classList.remove('visible');
   showResult();
-  setReady(!!mindBlob);
+  setReady(Boolean(mindBlob && cardJson));
+  logDiag('history-open', { method: result.method, hasShape: !!result.shape, name: cardName });
 }
 
 void refreshHistory();

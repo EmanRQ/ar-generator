@@ -68,6 +68,7 @@
     .brush-tip { color: var(--dim); font-size: 12px; margin: 0 0 .7rem; line-height: 1.5; }
     .brush-tip b.keep { color: #2ee66b; }
     .brush-tip b.remove { color: #ff4b3c; }
+    .edit-hint { color: #ffd166; font-size: 12px; margin: .6rem 0 0; line-height: 1.5; }
     .link-btn { padding: 0; border: 0; background: none;
       color: var(--accent); font: inherit; font-size: 13px; text-decoration: underline;
       cursor: pointer; }
@@ -147,13 +148,15 @@
           <button type="button" id="brushRemove" class="brush-btn remove" aria-pressed="false">Remove unwanted</button>
         </div>
         <canvas id="preview"></canvas>
-        <p class="brush-tip">Brush <b class="keep">green</b> = keep that part in the 3D object (the default).
-          Brush <b class="remove">red</b> = cut that part away. Drag on the picture with your finger.</p>
+        <p class="brush-tip"><b class="keep">Green — Select wanted:</b> paint over the part you want to keep — it snaps to what is under your finger.
+          <b class="remove">Red — Remove unwanted:</b> paint over anything to cut it away.
+          Faded parts are not in the 3D object. If we could not find the object automatically, nothing is selected at first — paint it in with green.</p>
         <div class="edit-row">
           <button id="undoBtn" class="link-btn" hidden>Undo</button>
           <button id="resetCut" class="link-btn" hidden>Reset</button>
           <span id="assistNote" class="assist"></span>
         </div>
+        <p id="editHint" class="edit-hint" hidden></p>
       </div>
 
       <div class="card">

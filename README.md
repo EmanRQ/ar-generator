@@ -56,7 +56,9 @@ not show up after switching to the hostname link; upload it once more there.
 2. Pick or take a picture. The cutout, the pop-up and the shape panel appear at
    once; the `.mind` compiles in the background.
 3. Wrong cutout? Pick a brush:
-   - **Select wanted** (bright green, default) paints parts back into the 3D object.
+   - **Select wanted** (bright green, default) paints the part you want *into*
+     the 3D object. If the auto-cutout could not find the object (busy
+     background), nothing is selected at first — you paint it in with green.
    - **Remove unwanted** (bright red) cuts parts away.
    Drag with a finger; the brush snaps to colour regions (assist). **Undo**
    steps back one stroke; after 3 undos the snap becomes gentle, after 5 it is
@@ -118,9 +120,10 @@ normalisation a plain box reads as a box and an oval reads as round.
 
 ## Known limits
 
-- **Cutout quality is the whole game.** A uniform border gives a clean cutout; a
-  busy or gradient border falls back to the full rectangle (a photo tile) rather
-  than guessing. The brush covers the rest.
+- **Cutout quality is the whole game.** A uniform border gives a clean cutout;
+  a busy or gradient border selects **nothing** at first, so the user paints
+  the wanted object with the green *Select wanted* brush (or cuts with red).
+  Faded pixels in the picture are not in the 3D object.
 - **One silhouette.** Holes and separate pieces are ignored — the largest closed
   loop wins. A picture of a cup with a handle still reads as one shape; a picture
   of three separate objects keeps only the biggest.
