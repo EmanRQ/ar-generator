@@ -25,6 +25,31 @@ For phone testing over Tailscale, use `npm run preview`: the dev server ships
 ~30 MB of unminified modules, the production build ships ~1.5 MB (~0.4 MB
 gzip) in 3 requests.
 
+### Phone link (trusted HTTPS)
+
+Use the Tailscale MAGICDNS name, not the IP:
+
+```
+https://desktop-iaik8jq.tail5da516.ts.net:5180/
+```
+
+The camera (`getUserMedia`) only works in a *trusted* secure context. Chrome
+treats an HTTPS page whose certificate was clicked through (self-signed, IP
+address) as insecure — `navigator.mediaDevices` is `undefined`, and the AR
+viewer shows "Your picture is here — the camera is not".
+
+The cert lives in `.certs/ts.crt` + `.certs/ts.key` (gitignored) and is issued
+by Let's Encrypt through Tailscale. Renew with:
+
+```powershell
+tailscale cert --cert-file .certs/ts.crt --key-file .certs/ts.key desktop-iaik8jq.tail5da516.ts.net
+```
+
+`vite.config.js` uses those files for both `dev` and `preview`; without them it
+falls back to the self-signed `basicSsl` cert (fine for WebGL, bad for the
+camera). IndexedDB is per-origin — a picture saved under the old IP link will
+not show up after switching to the hostname link; upload it once more there.
+
 ## How it flows
 
 1. Open `index.html` on a phone.

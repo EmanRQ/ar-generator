@@ -2,6 +2,12 @@
 //
 // MindAR hard-requires WebGL and *hangs* instead of rejecting when it isn't
 // available (tfjs can't init). preflightWebGL() catches that up front.
+//
+// The saved picture from the upload page is the primary path: the viewer loads
+// it from IndexedDB and tries to start the camera automatically. Only if there
+// is no saved picture (or the camera refuses) does a screen appear — and it
+// keeps showing the picture, with "Try camera again" and an optional .mind
+// picker, instead of pretending nothing was found.
 import * as THREE from 'three';
 import 'mind-ar/dist/mindar-image-three.prod.js';
 import { fromJSON } from './card.js';
@@ -15,17 +21,20 @@ const fileEl = document.getElementById('file');
 const statusEl = document.getElementById('status');
 const errEl = document.getElementById('err');
 const backEl = document.getElementById('back');
+const bootTitleEl = document.getElementById('bootTitle');
+const bootTextEl = document.getElementById('bootText');
+const bootThumbEl = document.getElementById('bootThumb');
+const retryBtnEl = document.getElementById('retryBtn');
+const pickLabelEl = document.getElementById('pickLabel');
+
+let session = null;       // { mind, card, name, url } from IndexedDB
+let lastAttempt = null;   // arguments for "Try camera again"
+let current = null;       // active MindARThree attempt: { mindar, renderer }
 
 function preflightWebGL() {
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
   if (!gl) throw new Error('WebGL is not available in this browser.');
-}
-
-function showError(message) {
-  errEl.textContent = message;
-  bootEl.hidden = false;
-  hudEl.hidden = true;
 }
 
 /** Error objects from the camera stack are sometimes plain `undefined`. */
@@ -40,11 +49,16 @@ function startWithTimeout(mindar, ms = 15_000) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(
-      () => reject(new Error(`tracking timed out after ${ms / 1000}s — camera permission denied or no WebGL`)),
+      () => reject(new Error(`tracking timed out after ${ms / 1000}s`)),
       ms,
     );
   });
   return Promise.race([mindar.start(), timeout]).finally(() => clearTimeout(timer));
+}
+
+/** True when the browser will refuse getUserMedia no matter what we do. */
+function cameraBlocked() {
+  return !window.isSecureContext || !navigator.mediaDevices?.getUserMedia;
 }
 
 /** Fallback object for when we have a .mind but no card data. */
@@ -62,13 +76,63 @@ function fallbackShape() {
   return group;
 }
 
-async function run(targetSrc, targetName, card) {
+function showBoot({ state, detail = '' }) {
+  bootEl.hidden = false;
+  hudEl.hidden = true;
+  errEl.textContent = detail;
+
+  retryBtnEl.classList.add('hidden');
+  pickLabelEl.classList.add('hidden');
+  bootThumbEl.hidden = true;
+
+  if (state === 'empty') {
+    bootTitleEl.textContent = 'No picture saved on this phone yet';
+    bootTextEl.textContent = 'Go back, take or pick a picture — it will open here automatically.';
+    pickLabelEl.textContent = 'Or open a .mind file';
+    pickLabelEl.classList.remove('hidden');
+  } else if (state === 'error') {
+    bootTitleEl.textContent = 'Your picture is here — the camera is not';
+    bootTextEl.textContent = cameraBlocked()
+      ? 'The browser is blocking the camera because this page is not on a trusted HTTPS address. Open the site through the trusted Tailscale link, then tap Try camera again.'
+      : 'The camera did not start. Allow the camera for this site if asked, then tap Try camera again.';
+    retryBtnEl.classList.remove('hidden');
+    pickLabelEl.textContent = 'Or open a different .mind file';
+    pickLabelEl.classList.remove('hidden');
+    if (lastAttempt?.saved && session?.card?.imageUrl) {
+      bootThumbEl.src = session.card.imageUrl;
+      bootThumbEl.hidden = false;
+    }
+  } else if (state === 'unsupported') {
+    bootTitleEl.textContent = 'This browser cannot run AR';
+    bootTextEl.textContent = 'It needs a browser with WebGL.';
+  }
+}
+
+/** Stop a previous attempt so "Try camera again" can build a fresh one. */
+async function stopCurrent() {
+  const prev = current;
+  current = null;
+  if (!prev) return;
+
+  try { prev.mindar?.stop?.(); } catch { /* may not have started */ }
+  try { prev.renderer?.setAnimationLoop?.(null); } catch { /* already gone */ }
+  for (const video of arEl.querySelectorAll('video')) {
+    try { video.srcObject?.getTracks?.().forEach((t) => t.stop()); } catch { /* no stream */ }
+  }
+  arEl.replaceChildren();
+}
+
+async function run(targetSrc, targetName, card, { saved = false } = {}) {
+  lastAttempt = { targetSrc, targetName, card, saved };
+
   try {
     preflightWebGL();
   } catch (err) {
-    showError(reason(err, 'WebGL is not available in this browser.'));
+    showBoot({ state: 'unsupported', detail: reason(err, 'WebGL is not available in this browser.') });
     return;
   }
+
+  await stopCurrent();
 
   bootEl.hidden = true;
   hudEl.hidden = false;
@@ -86,6 +150,7 @@ async function run(targetSrc, targetName, card) {
   });
 
   const { renderer, scene, camera } = mindar;
+  current = { mindar, renderer };
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x30364a, 1.6));
   const key = new THREE.DirectionalLight(0xffffff, 2.4);
@@ -124,9 +189,13 @@ async function run(targetSrc, targetName, card) {
     await startWithTimeout(mindar);
   } catch (err) {
     console.error(err);
-    showError(reason(err, 'the camera could not start — check the permission and try again'));
+    const detail = reason(err, 'the camera could not start');
+    await stopCurrent();
+    showBoot({ state: 'error', detail });
     return;
   }
+
+  if (statusEl.textContent === 'starting camera…') statusEl.textContent = 'searching…';
 
   const clock = new THREE.Clock();
   const baseY = object.position.y;
@@ -144,24 +213,30 @@ backEl.addEventListener('click', () => {
   location.href = './index.html';
 });
 
+retryBtnEl.addEventListener('click', () => {
+  if (!lastAttempt) return;
+  const { targetSrc, targetName, card, saved } = lastAttempt;
+  run(targetSrc, targetName, card, { saved });
+});
+
 fileEl.addEventListener('change', () => {
   const file = fileEl.files?.[0];
+  fileEl.value = '';
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
     const url = URL.createObjectURL(new Blob([reader.result], { type: 'application/octet-stream' }));
-    run(url, file.name.replace(/\.[^.]+$/, ''), null);
+    run(url, file.name.replace(/\.[^.]+$/, ''), null, { saved: false });
   };
   reader.readAsArrayBuffer(file);
 });
 
 (async function boot() {
   if (!MindARThree) {
-    showError('MindAR failed to load. This build needs a browser with WebGL.');
+    showBoot({ state: 'unsupported', detail: 'MindAR failed to load. This build needs a browser with WebGL.' });
     return;
   }
 
-  let session;
   try {
     session = await loadSession();
   } catch (err) {
@@ -169,7 +244,9 @@ fileEl.addEventListener('change', () => {
   }
 
   if (session?.mind) {
-    const url = URL.createObjectURL(session.mind);
-    run(url, session.name ?? null, session.card ?? null);
+    session.url = URL.createObjectURL(session.mind);
+    run(session.url, session.name ?? null, session.card ?? null, { saved: true });
+  } else {
+    showBoot({ state: 'empty' });
   }
 })();

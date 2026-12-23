@@ -1,5 +1,24 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const certPath = path.join(root, '.certs', 'ts.crt');
+const keyPath = path.join(root, '.certs', 'ts.key');
+
+// A trusted Let's Encrypt certificate for the Tailscale hostname. Generate /
+// renew it with:
+//   tailscale cert --cert-file .certs/ts.crt --key-file .certs/ts.key desktop-iaik8jq.tail5da516.ts.net
+//
+// If it is missing we fall back to a self-signed cert (basicSsl). That is fine
+// for WebGL, but Chrome treats a page with a certificate error as insecure —
+// `navigator.mediaDevices` is undefined and the AR camera cannot start. So the
+// phone link must use the trusted hostname (see README).
+const https = fs.existsSync(certPath) && fs.existsSync(keyPath)
+  ? { cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) }
+  : undefined;
 
 export default defineConfig({
   base: './',
@@ -12,12 +31,15 @@ export default defineConfig({
       },
     },
   },
-  // HTTPS is required for camera access on any device served over the LAN.
-  // @vitejs/plugin-basic-ssl issues a self-signed cert for localhost; a phone
-  // opening this over the LAN will see a name-mismatch warning — tap Advanced
-  // → Proceed once per device. See tools/dev-https.mjs in the RIC project for
-  // a version that adds a real iPAddress SAN.
-  plugins: [basicSsl()],
-  server: { port: 5180, strictPort: true, host: true },
-  preview: { port: 5180, strictPort: true, host: true },
+  plugins: https ? [] : [basicSsl()],
+  server: {
+    port: 5180, strictPort: true, host: true,
+    allowedHosts: true,
+    ...(https ? { https } : {}),
+  },
+  preview: {
+    port: 5180, strictPort: true, host: true,
+    allowedHosts: true,
+    ...(https ? { https } : {}),
+  },
 });
