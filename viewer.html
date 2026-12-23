@@ -36,6 +36,12 @@
       width: min(100%, 240px); max-height: 200px; object-fit: contain;
       border-radius: 12px; background: #11141b; margin: 0 auto 1.1rem; display: block;
     }
+    #camPreview {
+      width: min(240px, 72vw); aspect-ratio: 4 / 3; object-fit: cover;
+      border-radius: 12px; border: 1px solid rgba(255,255,255,.18);
+      background: #000; margin: 0 auto 1.1rem; display: block;
+    }
+    #camPreview[hidden], #bootThumb[hidden] { display: none; }
     #boot h2 { font-size: clamp(20px, 4vmin, 30px); margin: 0 0 .7rem; }
     #boot p { color: var(--dim); max-width: 44ch; margin: 0 auto 1.4rem; line-height: 1.5; }
     .btn {
@@ -66,6 +72,7 @@
 
   <div id="boot" hidden>
     <div class="panel">
+      <video id="camPreview" playsinline muted autoplay hidden></video>
       <img id="bootThumb" alt="" hidden />
       <h2 id="bootTitle">Checking your picture…</h2>
       <p id="bootText"></p>

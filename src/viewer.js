@@ -24,12 +24,16 @@ const backEl = document.getElementById('back');
 const bootTitleEl = document.getElementById('bootTitle');
 const bootTextEl = document.getElementById('bootText');
 const bootThumbEl = document.getElementById('bootThumb');
+const camPreviewEl = document.getElementById('camPreview');
 const retryBtnEl = document.getElementById('retryBtn');
 const pickLabelEl = document.getElementById('pickLabel');
 
 let session = null;       // { mind, card, name, url } from IndexedDB
 let lastAttempt = null;   // arguments for "Try camera again"
 let current = null;       // active MindARThree attempt: { mindar, renderer }
+let previewStream = null; // the small live camera check stream
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function preflightWebGL() {
   const canvas = document.createElement('canvas');
@@ -44,8 +48,10 @@ function reason(err, fallback) {
 
 /**
  * Start MindAR, but fail loudly with a timeout instead of hanging silently.
+ * The timeout is generous because the camera was already verified in the
+ * small preview — anything hitting this is the AR engine itself.
  */
-function startWithTimeout(mindar, ms = 15_000) {
+function startWithTimeout(mindar, ms = 30_000) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(
@@ -98,7 +104,9 @@ function errorHint(detail) {
     return 'The camera is busy in another app or could not start. Close other camera apps and tap Try camera again.';
   }
   if (/timed out/i.test(detail)) {
-    return 'The camera took too long to start. Tap Try camera again.';
+    return /camera preview worked/i.test(detail)
+      ? 'The camera works, but the AR tracker did not start in time. Tap Try camera again.'
+      : 'The camera took too long to start. Tap Try camera again.';
   }
   return 'The camera did not start. Allow the camera for this site if asked, then tap Try camera again.';
 }
@@ -154,6 +162,57 @@ function fallbackShape() {
   return group;
 }
 
+function stopPreview() {
+  if (previewStream) {
+    previewStream.getTracks().forEach((track) => track.stop());
+    previewStream = null;
+  }
+  camPreviewEl.srcObject = null;
+  camPreviewEl.hidden = true;
+}
+
+/**
+ * Open the camera by itself and show it in the small live box, so we know the
+ * camera works before MindAR takes over (and before its timeout clock runs).
+ */
+async function openCameraPreview() {
+  const md = navigator.mediaDevices;
+  if (!md?.getUserMedia) {
+    const err = new Error('this page is not on a trusted HTTPS address');
+    err.name = 'InsecureContext';
+    throw err;
+  }
+
+  const stream = await md.getUserMedia({
+    audio: false,
+    video: { facingMode: { ideal: 'environment' } },
+  });
+  previewStream = stream;
+  camPreviewEl.srcObject = stream;
+  camPreviewEl.hidden = false;
+
+  await new Promise((resolve, reject) => {
+    let timer;
+    const cleanup = () => {
+      clearTimeout(timer);
+      camPreviewEl.removeEventListener('loadeddata', onReady);
+      camPreviewEl.removeEventListener('error', onErr);
+    };
+    const onReady = () => { cleanup(); resolve(); };
+    const onErr = () => { cleanup(); reject(Object.assign(new Error('camera preview failed to load'), { name: 'PreviewError' })); };
+    timer = setTimeout(
+      () => { cleanup(); reject(Object.assign(new Error('camera preview timed out'), { name: 'PreviewTimeout' })); },
+      12_000,
+    );
+    if (camPreviewEl.readyState >= 2 && camPreviewEl.videoWidth > 0) { onReady(); return; }
+    camPreviewEl.addEventListener('loadeddata', onReady);
+    camPreviewEl.addEventListener('error', onErr);
+  });
+
+  try { await camPreviewEl.play(); } catch { /* muted + playsinline should autoplay */ }
+  return stream;
+}
+
 function showBoot({ state, detail = '' }) {
   bootEl.hidden = false;
   hudEl.hidden = true;
@@ -162,8 +221,13 @@ function showBoot({ state, detail = '' }) {
   retryBtnEl.classList.add('hidden');
   pickLabelEl.classList.add('hidden');
   bootThumbEl.hidden = true;
+  camPreviewEl.hidden = true;
 
-  if (state === 'empty') {
+  if (state === 'camera') {
+    bootTitleEl.textContent = 'Opening camera…';
+    bootTextEl.textContent = 'Allow camera access if your browser asks.';
+    camPreviewEl.hidden = false;
+  } else if (state === 'empty') {
     bootTitleEl.textContent = 'No picture saved on this phone yet';
     bootTextEl.textContent = 'Go back, take or pick a picture — it will open here automatically.';
     pickLabelEl.textContent = 'Or open a .mind file';
@@ -186,6 +250,7 @@ function showBoot({ state, detail = '' }) {
 
 /** Stop a previous attempt so "Try camera again" can build a fresh one. */
 async function stopCurrent() {
+  stopPreview();
   const prev = current;
   current = null;
   if (!prev) return;
@@ -210,6 +275,31 @@ async function run(targetSrc, targetName, card, { saved = false } = {}) {
 
   await stopCurrent();
 
+  // 1) Camera check: show the camera live in a small box first. This proves
+  // the camera works, and the permission prompt happens before MindAR's
+  // start-timeout clock begins.
+  showBoot({ state: 'camera' });
+  try {
+    await openCameraPreview();
+  } catch (err) {
+    stopPreview();
+    const detail = `${err?.name || 'CameraError'}: ${err?.message || err}`;
+    postDiag('camera-preview-failed', { detail });
+    showBoot({ state: 'error', detail });
+    return;
+  }
+
+  postDiag('camera-preview-ok', {
+    videoWidth: camPreviewEl.videoWidth,
+    videoHeight: camPreviewEl.videoHeight,
+  });
+  bootTitleEl.textContent = 'Camera works';
+  bootTextEl.textContent = 'Starting AR…';
+  await sleep(800);           // let the user actually see the live box
+  stopPreview();
+  await sleep(250);           // give the device a moment to release the camera
+
+  // 2) Hand over to MindAR for the full-screen AR view.
   bootEl.hidden = true;
   hudEl.hidden = false;
   statusEl.textContent = 'starting camera…';
@@ -261,18 +351,45 @@ async function run(targetSrc, targetName, card, { saved = false } = {}) {
     statusEl.textContent = 'searching…';
   };
 
+  // Log where MindAR's start gets to, so a phone timeout is diagnosable.
+  // (After addImageTargets `postMatrixs` exists; `controller` exists from the
+  // start of the AR phase; the video's readyState shows if metadata loaded.)
+  const arStart = performance.now();
+  const snapshot = () => {
+    const v = mindar.video;
+    return {
+      ms: Math.round(performance.now() - arStart),
+      hasVideo: !!v,
+      readyState: v ? v.readyState : null,
+      vw: v ? v.videoWidth : null,
+      vh: v ? v.videoHeight : null,
+      paused: v ? v.paused : null,
+      hasStream: !!(v && v.srcObject),
+      hasController: !!mindar.controller,
+      postMatrixs: Array.isArray(mindar.postMatrixs) ? mindar.postMatrixs.length : null,
+    };
+  };
+  const progressTimer = setInterval(() => postDiag('ar-start-progress', snapshot()), 2500);
+
   try {
     await startWithTimeout(mindar);
+    clearInterval(progressTimer);
+    postDiag('ar-started', snapshot());
   } catch (err) {
+    clearInterval(progressTimer);
     console.error(err);
+    const snap = snapshot();
     const first = reason(err, 'camera could not start');
     await stopCurrent();
 
-    // MindAR rejects with `undefined` when getUserMedia fails, so ask the
-    // browser directly to find out what actually went wrong.
     let kind = 'no-media-devices';
     let detail = first;
-    if (navigator.mediaDevices?.getUserMedia) {
+    if (/timed out/i.test(first)) {
+      kind = 'mindar-timeout';
+      detail = `${first} — camera preview worked, the AR tracker did not start`;
+    } else if (navigator.mediaDevices?.getUserMedia) {
+      // MindAR rejects with `undefined` when its own getUserMedia fails, so
+      // ask the browser directly to find out what actually went wrong.
       const probe = await probeCamera();
       if (probe.ok) {
         kind = 'mindar-failed-probe-ok';
@@ -281,7 +398,7 @@ async function run(targetSrc, targetName, card, { saved = false } = {}) {
         detail = `${probe.name}: ${probe.message}`;
       }
     }
-    postDiag('camera-failed', { kind, detail, first });
+    postDiag('camera-failed', { kind, detail, first, snap });
     showBoot({ state: 'error', detail });
     return;
   }
