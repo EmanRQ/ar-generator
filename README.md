@@ -16,17 +16,24 @@ compile all run in the browser.
 ## Commands
 
 ```powershell
-npm run dev       # dev server (port 5180, HTTPS for camera)
+npm run dev       # dev server (port 5180, HTTPS for camera) — unminified, slow on a phone
 npm run build     # production build -> dist/
-npm run preview   # serve dist/ locally
+npm run preview   # serve dist/ on port 5180, HTTPS — use this one for phone testing
 ```
+
+For phone testing over Tailscale, use `npm run preview`: the dev server ships
+~30 MB of unminified modules, the production build ships ~1.5 MB (~0.4 MB
+gzip) in 3 requests.
 
 ## How it flows
 
 1. Open `index.html` on a phone.
-2. Pick a picture. The cutout, the pop-up and the shape panel appear at once;
-   the `.mind` compiles in the background.
-3. Wrong cutout? Tap the part to erase. **Undo my edits** puts it back.
+2. Pick or take a picture. The cutout, the pop-up and the shape panel appear at
+   once; the `.mind` compiles in the background.
+3. Wrong cutout? **Brush** over the part to erase — drag with a finger. The
+   brush snaps to colour regions (assist). **Undo** steps back one stroke;
+   after 3 undos the snap becomes gentle, after 5 it is off (free brush).
+   **Reset** returns to the automatic cutout.
 4. **Open AR viewer** — the `.mind` and the card are already in IndexedDB.
 5. Point the camera at the picture (printed, or on a second screen).
 
@@ -82,7 +89,7 @@ normalisation a plain box reads as a box and an oval reads as round.
 
 - **Cutout quality is the whole game.** A uniform border gives a clean cutout; a
   busy or gradient border falls back to the full rectangle (a photo tile) rather
-  than guessing. Tap-to-remove covers the rest.
+  than guessing. The brush covers the rest.
 - **One silhouette.** Holes and separate pieces are ignored — the largest closed
   loop wins. A picture of a cup with a handle still reads as one shape; a picture
   of three separate objects keeps only the biggest.

@@ -465,39 +465,89 @@ export function analyse(img, { tolerance = 52, depth = 0.14 } = {}) {
   return { canvas, imageData, mask, method, loop, w, h, shape, colour, mesh };
 }
 
-/**
- * Remove one connected colour region (used by tap-the-background).
- * Returns a new result, or null if there is nothing left to keep.
- */
-export function removeRegion(result, px, py) {
-  const { imageData, mask, w, h } = result;
-  const x = Math.max(0, Math.min(w - 1, Math.round(px)));
-  const y = Math.max(0, Math.min(h - 1, Math.round(py)));
+// ---------------------------------------------------------------------------
+// brush strokes — erase with a finger, optionally snapped to colour regions
+// ---------------------------------------------------------------------------
 
-  // Tapping somewhere already removed must do nothing. Without this guard the
-  // seed colour is (0,0,0) — the colour of every transparent pixel — and the
-  // fill goes off and eats whatever genuinely dark shape is in the picture.
-  if (!mask[y * w + x]) return null;
+const MAX_SNAP_TOLERANCE = 56;
 
-  const hit = magicWand(imageData, [y * w + x], 52);
-
-  const next = mask.slice();
-  let removed = 0;
-  let left = 0;
-  for (let p = 0; p < next.length; p++) {
-    if (hit[p] && next[p]) { next[p] = 0; removed++; }
-    if (next[p]) left++;
+function stampCircle(mask, cx, cy, r, w, h) {
+  const r2 = r * r;
+  const x0 = Math.max(0, Math.floor(cx - r));
+  const x1 = Math.min(w - 1, Math.ceil(cx + r));
+  const y0 = Math.max(0, Math.floor(cy - r));
+  const y1 = Math.min(h - 1, Math.ceil(cy + r));
+  for (let y = y0; y <= y1; y++) {
+    const dy = y - cy;
+    for (let x = x0; x <= x1; x++) {
+      const dx = x - cx;
+      if (dx * dx + dy * dy <= r2) mask[y * w + x] = 0;
+    }
   }
-  if (!removed || left < next.length * 0.02) return null;
+}
 
-  const loop = largestLoop(next, w, h);
+/**
+ * Start a brush stroke. `assist` is 0..1: 0 = pure brush, 1 = every touched
+ * pixel also snaps to the whole connected colour region under the brush (the
+ * fill stops at the picture's own edges, so one swipe can clear a background).
+ */
+export function createStroke(result, { radius = 18, assist = 1 } = {}) {
+  return {
+    result,
+    next: result.mask.slice(),
+    visited: new Uint8Array(result.w * result.h),
+    radius,
+    tol: Math.round(MAX_SNAP_TOLERANCE * clamp01(assist)),
+  };
+}
+
+/** Add points to the stroke (raster pixel coordinates); returns the live mask. */
+export function addStrokePoints(stroke, points) {
+  const { result, next, visited, radius, tol } = stroke;
+  const { imageData, w, h } = result;
+
+  for (const [px, py] of points) {
+    if (tol > 0) {
+      const x = Math.round(px);
+      const y = Math.round(py);
+      if (x >= 0 && y >= 0 && x < w && y < h) {
+        const seed = y * w + x;
+        // Snap only from a pixel still in the shape. Seeds in already-removed
+        // (transparent) areas have colour (0,0,0) and would match the darkest
+        // real shapes instead.
+        if (next[seed] && !visited[seed]) {
+          const hit = magicWand(imageData, [seed], tol);
+          for (let p = 0; p < hit.length; p++) {
+            if (!hit[p]) continue;
+            visited[p] = 1;
+            next[p] = 0;
+          }
+        }
+      }
+    }
+    stampCircle(next, px, py, radius, w, h);
+  }
+  return next;
+}
+
+/**
+ * Turn a mask into a full result (loop → shape → mesh). Null if nothing usable
+ * is left to trace.
+ */
+export function rebuildFromMask(result, mask) {
+  const { canvas, imageData, w, h } = result;
+  let left = 0;
+  for (let p = 0; p < mask.length; p++) left += mask[p];
+  if (left < mask.length * 0.02) return null;
+
+  const loop = largestLoop(mask, w, h);
   if (!loop) return null;
 
   const shape = describeShape(loop, w, h);
-  const colour = edgeColour(imageData, next);
-  const mesh = buildMesh(result.canvas, loop, w, h, { sideColour: colour });
+  const colour = edgeColour(imageData, mask);
+  const mesh = buildMesh(canvas, loop, w, h, { sideColour: colour });
 
-  return { ...result, mask: next, loop, shape, colour, mesh, method: 'wand' };
+  return { ...result, mask, loop, shape, colour, mesh };
 }
 
 /** Serialisable card — everything the viewer needs, no live objects. */

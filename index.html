@@ -55,11 +55,13 @@
     .card img, .card canvas { width: 100%; border-radius: 10px; display: block; }
     .card img { background: repeating-conic-gradient(#1a1d26 0% 25%, #22252f 0% 50%) 50% / 20px 20px; }
     #preview { background: repeating-conic-gradient(#1a1d26 0% 25%, #22252f 0% 50%) 50% / 20px 20px;
-      cursor: crosshair; touch-action: manipulation; }
+      cursor: crosshair; touch-action: none; -webkit-user-select: none; user-select: none; }
     .card .note { color: var(--dim); font-size: 13px; margin: 0.8rem 0 0; line-height: 1.5; }
-    .link-btn { display: block; margin-top: .5rem; padding: 0; border: 0; background: none;
+    .edit-row { display: flex; align-items: baseline; gap: .9rem; flex-wrap: wrap; margin-top: .5rem; }
+    .link-btn { padding: 0; border: 0; background: none;
       color: var(--accent); font: inherit; font-size: 13px; text-decoration: underline;
       cursor: pointer; }
+    .assist { color: var(--dim); font-size: 12px; margin-left: auto; }
 
     /* ---------- 3d preview ---------- */
     #preview3d { width: 100%; aspect-ratio: 4 / 3; display: block; border-radius: 12px;
@@ -115,8 +117,12 @@
       <div class="card">
         <h3>Your picture</h3>
         <canvas id="preview"></canvas>
-        <p class="note">Tap the part you want <b>removed</b> (usually the background). It updates immediately.
-          <button id="resetCut" class="link-btn" hidden>Undo my edits</button></p>
+        <p class="note">Brush over the part you want <b>removed</b> — drag with your finger. The brush snaps to the picture's own edges.</p>
+        <div class="edit-row">
+          <button id="undoBtn" class="link-btn" hidden>Undo</button>
+          <button id="resetCut" class="link-btn" hidden>Reset</button>
+          <span id="assistNote" class="assist"></span>
+        </div>
       </div>
 
       <div class="card">

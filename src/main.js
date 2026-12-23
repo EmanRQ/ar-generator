@@ -1,7 +1,7 @@
 // main.js — upload a picture, cut it out, extrude it, and hand the result to
 // the AR viewer.
 import { compileImageTarget } from './compile.js';
-import { analyse, removeRegion, toJSON } from './card.js';
+import { analyse, createStroke, addStrokePoints, rebuildFromMask, toJSON } from './card.js';
 import { createPreview } from './preview.js';
 import { saveSession } from './store.js';
 import { convertHeic, isHeic } from './heic.js';
@@ -20,6 +20,8 @@ const shapeStatsEl = document.getElementById('shapeStats');
 const downloadEl = document.getElementById('download');
 const openViewerEl = document.getElementById('openViewer');
 const resetCutEl = document.getElementById('resetCut');
+const undoBtnEl = document.getElementById('undoBtn');
+const assistNoteEl = document.getElementById('assistNote');
 
 const viewer = createPreview(document.getElementById('preview3d'));
 const previewCtx = previewEl.getContext('2d');
@@ -31,6 +33,31 @@ let result = null;
 let sourceImg = null;
 let cardName = 'target';
 let runId = 0;
+
+// Editing state. `history` holds the mask from before each brush stroke;
+// `undoCount` counts undo presses for this picture and lowers the snap assist
+// when the user keeps rejecting what the assist chose.
+let history = [];
+let undoCount = 0;
+let stroke = null;
+let lastPoint = null;
+
+function assistLevel() {
+  if (undoCount >= 5) return 0;
+  if (undoCount >= 3) return 0.5;
+  return 1;
+}
+
+function updateEditUi() {
+  undoBtnEl.hidden = history.length === 0;
+  resetCutEl.hidden = history.length === 0;
+  const level = assistLevel();
+  assistNoteEl.textContent = level === 1
+    ? 'Snap assist: high'
+    : level > 0
+      ? 'Snap assist: gentle'
+      : 'Snap assist: off — free brush';
+}
 
 function report(text) { statusEl.textContent = text; }
 
@@ -97,8 +124,8 @@ async function openPicture(file, onConvert) {
 
 const MASK_NOTES = {
   alpha: 'Kept the transparent part of the picture — the cutout was already in the file.',
-  wand: 'We removed the background automatically. If it kept too much, tap the picture above.',
-  full: 'That picture has no obvious background to remove, so we kept all of it. Tap the picture to cut pieces away.',
+  wand: 'We removed the background automatically. Brush over anything that should go.',
+  full: 'That picture has no obvious background to remove, so we kept all of it. Brush over what should go.',
 };
 
 dropEl.addEventListener('dragover', (e) => {
@@ -128,31 +155,103 @@ function onPicked(input) {
 fileEl.addEventListener('change', () => onPicked(fileEl));
 cameraEl.addEventListener('change', () => onPicked(cameraEl));
 
-// Tap the picture to erase whatever region you touched. The canvas holds the
-// raster the mask was computed from, so the click maps 1:1.
-previewEl.addEventListener('click', (e) => {
-  if (!result) return;
+// ---- brush editing --------------------------------------------------------
+// Drag a brush over the picture to erase. The canvas holds the raster the mask
+// was computed from, so pointer coordinates map 1:1.
+
+function eventToPoint(e) {
   const rect = previewEl.getBoundingClientRect();
-  const px = ((e.clientX - rect.left) / rect.width) * result.w;
-  const py = ((e.clientY - rect.top) / rect.height) * result.h;
+  return [
+    ((e.clientX - rect.left) / rect.width) * result.w,
+    ((e.clientY - rect.top) / rect.height) * result.h,
+  ];
+}
 
-  const next = removeRegion(result, px, py);
-  if (!next) return; // would have removed everything — ignore the tap
-
+function commitStroke(s) {
+  const next = rebuildFromMask(result, s.next);
+  if (!next) {
+    // The stroke would have erased the entire shape — undo the preview.
+    paintMaskedImage();
+    return;
+  }
+  history.push(result.mask);
   result = next;
-  resetCutEl.hidden = false;
+  updateEditUi();
+  showResult();
+}
+
+previewEl.addEventListener('pointerdown', (e) => {
+  if (!result || stroke || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  e.preventDefault();
+  previewEl.setPointerCapture(e.pointerId);
+
+  const p = eventToPoint(e);
+  stroke = createStroke(result, {
+    radius: Math.max(10, Math.round(Math.max(result.w, result.h) * 0.06)),
+    assist: assistLevel(),
+  });
+  addStrokePoints(stroke, [p]);
+  lastPoint = p;
+  paintMaskedImage(stroke.next);
+});
+
+previewEl.addEventListener('pointermove', (e) => {
+  if (!stroke) return;
+  e.preventDefault();
+  const p = eventToPoint(e);
+
+  // Interpolate so fast finger drags leave no gaps.
+  const [lx, ly] = lastPoint;
+  const dist = Math.hypot(p[0] - lx, p[1] - ly);
+  const step = Math.max(2, stroke.radius * 0.45);
+  const n = Math.max(1, Math.ceil(dist / step));
+  const points = [];
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    points.push([lx + (p[0] - lx) * t, ly + (p[1] - ly) * t]);
+  }
+  addStrokePoints(stroke, points);
+  lastPoint = p;
+  paintMaskedImage(stroke.next);
+});
+
+function endStroke(e) {
+  if (!stroke) return;
+  if (e?.pointerId !== undefined && previewEl.hasPointerCapture?.(e.pointerId)) {
+    previewEl.releasePointerCapture(e.pointerId);
+  }
+  const s = stroke;
+  stroke = null;
+  lastPoint = null;
+  commitStroke(s);
+}
+
+previewEl.addEventListener('pointerup', endStroke);
+previewEl.addEventListener('pointercancel', endStroke);
+
+undoBtnEl.addEventListener('click', () => {
+  if (!history.length) return;
+  const prev = history.pop();
+  const restored = rebuildFromMask(result, prev);
+  if (!restored) return;
+  result = restored;
+  undoCount++;
+  updateEditUi();
   showResult();
 });
 
-// Tapping is destructive, so there has to be a way back.
 resetCutEl.addEventListener('click', () => {
   if (!sourceImg) return;
+  let fresh;
   try {
-    result = analyse(sourceImg);
+    fresh = analyse(sourceImg);
   } catch {
     return;
   }
-  resetCutEl.hidden = true;
+  result = fresh;
+  history = [];
+  undoCount = 0;
+  updateEditUi();
   showResult();
 });
 
@@ -191,7 +290,10 @@ async function handleFile(file) {
   try {
     result = analyse(img);
     sourceImg = img;
-    resetCutEl.hidden = true;
+    history = [];
+    undoCount = 0;
+    stroke = null;
+    updateEditUi();
   } catch (err) {
     if (id !== runId) return;
     console.error(err);
@@ -229,9 +331,12 @@ async function handleFile(file) {
   }
 }
 
-/** Paint the current cutout — removed areas show the checkerboard through. */
-function paintMaskedImage() {
-  const { imageData, mask, w, h } = result;
+/**
+ * Paint the current cutout (or a live stroke mask) — removed areas show the
+ * checkerboard through.
+ */
+function paintMaskedImage(mask = result.mask) {
+  const { imageData, w, h } = result;
   const out = new ImageData(new Uint8ClampedArray(imageData.data), w, h);
   for (let p = 0; p < mask.length; p++) out.data[p * 4 + 3] = mask[p] ? 255 : 0;
 
@@ -267,12 +372,17 @@ function showResult() {
 
   resultEl.classList.add('visible');
   cardJson = toJSON(result);
+  void handOff(runId); // keep the viewer's saved card in sync with edits
 }
 
 /** Persist both halves so the viewer can pick them up without a file picker. */
 async function handOff(id) {
-  if (id !== runId || !cardJson || !mindBlob) return;
-  const payload = { mind: mindBlob, card: cardJson, name: cardName };
+  if (id !== runId) return;
+  const payload = {};
+  if (mindBlob) payload.mind = mindBlob;
+  if (cardJson) payload.card = cardJson;
+  if (!payload.mind && !payload.card) return;
+  payload.name = cardName;
   try {
     await saveSession(payload);
   } catch (err) {

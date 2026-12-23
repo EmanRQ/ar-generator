@@ -19,4 +19,5 @@ export default defineConfig({
   // a version that adds a real iPAddress SAN.
   plugins: [basicSsl()],
   server: { port: 5180, strictPort: true, host: true },
+  preview: { port: 5180, strictPort: true, host: true },
 });
