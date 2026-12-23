@@ -471,7 +471,7 @@ export function analyse(img, { tolerance = 52, depth = 0.14 } = {}) {
 
 const MAX_SNAP_TOLERANCE = 56;
 
-function stampCircle(mask, cx, cy, r, w, h) {
+function stampCircle(mask, cx, cy, r, w, h, value = 0, alphaAt = null) {
   const r2 = r * r;
   const x0 = Math.max(0, Math.floor(cx - r));
   const x1 = Math.min(w - 1, Math.ceil(cx + r));
@@ -481,7 +481,12 @@ function stampCircle(mask, cx, cy, r, w, h) {
     const dy = y - cy;
     for (let x = x0; x <= x1; x++) {
       const dx = x - cx;
-      if (dx * dx + dy * dy <= r2) mask[y * w + x] = 0;
+      if (dx * dx + dy * dy > r2) continue;
+      const p = y * w + x;
+      // Painting green over a transparent area of the original PNG should not
+      // pull blank pixels into the object.
+      if (value === 1 && alphaAt && alphaAt(p) < 24) continue;
+      mask[p] = value;
     }
   }
 }
@@ -490,21 +495,28 @@ function stampCircle(mask, cx, cy, r, w, h) {
  * Start a brush stroke. `assist` is 0..1: 0 = pure brush, 1 = every touched
  * pixel also snaps to the whole connected colour region under the brush (the
  * fill stops at the picture's own edges, so one swipe can clear a background).
+ *
+ * `mode`: 'keep' (green — add pixels to the wanted object, mask = 1) or
+ * 'remove' (red — cut pixels away, mask = 0).
  */
-export function createStroke(result, { radius = 18, assist = 1 } = {}) {
+export function createStroke(result, { radius = 18, assist = 1, mode = 'remove' } = {}) {
+  const keep = mode === 'keep';
   return {
     result,
     next: result.mask.slice(),
     visited: new Uint8Array(result.w * result.h),
     radius,
     tol: Math.round(MAX_SNAP_TOLERANCE * clamp01(assist)),
+    keep,
+    value: keep ? 1 : 0,
   };
 }
 
 /** Add points to the stroke (raster pixel coordinates); returns the live mask. */
 export function addStrokePoints(stroke, points) {
-  const { result, next, visited, radius, tol } = stroke;
+  const { result, next, visited, radius, tol, keep, value } = stroke;
   const { imageData, w, h } = result;
+  const alphaAt = (p) => imageData.data[p * 4 + 3];
 
   for (const [px, py] of points) {
     if (tol > 0) {
@@ -512,20 +524,22 @@ export function addStrokePoints(stroke, points) {
       const y = Math.round(py);
       if (x >= 0 && y >= 0 && x < w && y < h) {
         const seed = y * w + x;
-        // Snap only from a pixel still in the shape. Seeds in already-removed
-        // (transparent) areas have colour (0,0,0) and would match the darkest
-        // real shapes instead.
-        if (next[seed] && !visited[seed]) {
+        // Remove: snap only from a pixel still in the shape. Seeds in already
+        // removed (transparent) areas are (0,0,0) and would match the darkest
+        // real shapes instead. Keep: snap from any visible pixel of the photo.
+        const seedOk = keep ? alphaAt(seed) >= 24 : next[seed] === 1;
+        if (seedOk && !visited[seed]) {
           const hit = magicWand(imageData, [seed], tol);
           for (let p = 0; p < hit.length; p++) {
             if (!hit[p]) continue;
             visited[p] = 1;
-            next[p] = 0;
+            if (keep && alphaAt(p) < 24) continue;
+            next[p] = value;
           }
         }
       }
     }
-    stampCircle(next, px, py, radius, w, h);
+    stampCircle(next, px, py, radius, w, h, value, keep ? alphaAt : null);
   }
   return next;
 }

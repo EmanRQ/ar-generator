@@ -59,6 +59,15 @@
       cursor: crosshair; touch-action: none; -webkit-user-select: none; user-select: none; }
     .card .note { color: var(--dim); font-size: 13px; margin: 0.8rem 0 0; line-height: 1.5; }
     .edit-row { display: flex; align-items: baseline; gap: .9rem; flex-wrap: wrap; margin-top: .5rem; }
+    .brush-bar { display: flex; gap: .6rem; margin-bottom: .8rem; }
+    .brush-btn { flex: 1 1 0; padding: .7rem .5rem; border-radius: 10px; border: 2px solid transparent;
+      font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; opacity: .68; }
+    .brush-btn.keep { background: #2ee66b; color: #04170a; }
+    .brush-btn.remove { background: #ff4b3c; color: #1a0500; }
+    .brush-btn.active { opacity: 1; border-color: #fff; }
+    .brush-tip { color: var(--dim); font-size: 12px; margin: 0 0 .7rem; line-height: 1.5; }
+    .brush-tip b.keep { color: #2ee66b; }
+    .brush-tip b.remove { color: #ff4b3c; }
     .link-btn { padding: 0; border: 0; background: none;
       color: var(--accent); font: inherit; font-size: 13px; text-decoration: underline;
       cursor: pointer; }
@@ -87,6 +96,22 @@
     }
     .btn.ghost { background: transparent; color: var(--paper); border: 1px solid rgba(255,255,255,.24); }
     .btn[aria-disabled="true"] { opacity: .4; pointer-events: none; }
+
+    /* ---------- history ---------- */
+    #history { margin-top: 2.2rem; }
+    #history h3 { font-size: 13px; color: var(--accent); letter-spacing: .16em;
+      text-transform: uppercase; margin: 0 0 .25rem; }
+    #history .hint { color: var(--dim); font-size: 13px; margin: 0 0 .9rem; }
+    .history-list { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+    .history-item { display: flex; flex-direction: column; gap: .45rem; padding: .55rem;
+      border-radius: 12px; border: 1px solid var(--line); background: var(--panel);
+      color: var(--paper); cursor: pointer; text-align: left; font-family: inherit; }
+    .history-item:hover { border-color: var(--accent); }
+    .history-item img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 8px;
+      background: repeating-conic-gradient(#1a1d26 0% 25%, #22252f 0% 50%) 50% / 14px 14px; }
+    .history-meta { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
+    .history-meta b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .history-meta small { color: var(--dim); font-size: 11px; }
 
     footer { color: var(--dim); font-size: 12px; padding: 1rem 1.5rem 2rem; }
   </style>
@@ -117,8 +142,13 @@
     <div id="result">
       <div class="card">
         <h3>Your picture</h3>
+        <div class="brush-bar" role="group" aria-label="Brush mode">
+          <button type="button" id="brushKeep" class="brush-btn keep active" aria-pressed="true">Select wanted</button>
+          <button type="button" id="brushRemove" class="brush-btn remove" aria-pressed="false">Remove unwanted</button>
+        </div>
         <canvas id="preview"></canvas>
-        <p class="note">Brush over the part you want <b>removed</b> — drag with your finger. The brush snaps to the picture's own edges.</p>
+        <p class="brush-tip">Brush <b class="keep">green</b> = keep that part in the 3D object (the default).
+          Brush <b class="remove">red</b> = cut that part away. Drag on the picture with your finger.</p>
         <div class="edit-row">
           <button id="undoBtn" class="link-btn" hidden>Undo</button>
           <button id="resetCut" class="link-btn" hidden>Reset</button>
@@ -148,6 +178,12 @@
         <p class="note" id="scanNote">Keep the real thing you photographed handy. The viewer uses this phone's camera to find it and pop the card up on top.</p>
       </div>
     </div>
+
+    <section id="history" hidden>
+      <h3>Recent pictures</h3>
+      <p class="hint">Saved on this phone for 24 hours. Tap one to open it again.</p>
+      <div id="historyList" class="history-list"></div>
+    </section>
   </main>
 
   <footer>

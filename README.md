@@ -55,12 +55,18 @@ not show up after switching to the hostname link; upload it once more there.
 1. Open `index.html` on a phone.
 2. Pick or take a picture. The cutout, the pop-up and the shape panel appear at
    once; the `.mind` compiles in the background.
-3. Wrong cutout? **Brush** over the part to erase — drag with a finger. The
-   brush snaps to colour regions (assist). **Undo** steps back one stroke;
-   after 3 undos the snap becomes gentle, after 5 it is off (free brush).
-   **Reset** returns to the automatic cutout.
+3. Wrong cutout? Pick a brush:
+   - **Select wanted** (bright green, default) paints parts back into the 3D object.
+   - **Remove unwanted** (bright red) cuts parts away.
+   Drag with a finger; the brush snaps to colour regions (assist). **Undo**
+   steps back one stroke; after 3 undos the snap becomes gentle, after 5 it is
+   off (free brush). **Reset** returns to the automatic cutout.
 4. **Open AR viewer** — the `.mind` and the card are already in IndexedDB.
 5. Point the camera at the picture (printed, or on a second screen).
+
+Pictures made on this phone are kept in **Recent pictures** for 24 hours
+(IndexedDB `history` store); tap one to reopen it with its edits, or open the
+viewer with it again.
 
 ## How the "3D" works
 
@@ -121,6 +127,10 @@ normalisation a plain box reads as a box and an oval reads as round.
 - **Tracking quality is not checked yet.** MindAR tracks texture, not objects. A
   flat or blurry picture compiles fine and then tracks badly. This is the next
   thing to fix before a non-technical user touches it.
+- The viewer sets MindAR's smoothing filter to `filterMinCF: 0.0001,
+  filterBeta: 0.001` (defaults are 0.001 / 1000, which shake visibly on a
+  phone) and does not animate the anchored object, so the card stays still on
+  the picture.
 - The card is scaled so its longest side is 1 MindAR unit (≈ the target's width).
   Tall pictures therefore overhang the target.
 

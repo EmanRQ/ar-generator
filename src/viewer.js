@@ -313,6 +313,11 @@ async function run(targetSrc, targetName, card, { saved = false } = {}) {
     maxTrack: 1,
     missTolerance: 8,
     warmupTolerance: 4,
+    // MindAR's OneEuro filter. Defaults (0.001 / 1000) are visibly shaky on a
+    // phone; the community-tuned pair is much steadier (a little lag on very
+    // fast camera moves, which is the right trade for a card pinned to a photo).
+    filterMinCF: 0.0001,
+    filterBeta: 0.001,
   });
 
   const { renderer, scene, camera } = mindar;
@@ -405,12 +410,9 @@ async function run(targetSrc, targetName, card, { saved = false } = {}) {
 
   if (statusEl.textContent === 'starting camera…') statusEl.textContent = 'searching…';
 
-  const clock = new THREE.Clock();
-  const baseY = object.position.y;
+  // The anchored object stays still on the target — no bob or sway of our own
+  // (that only added to the perceived shaking).
   renderer.setAnimationLoop(() => {
-    const t = clock.getElapsedTime();
-    object.position.y = baseY + Math.sin(t * 1.4) * 0.012;
-    object.rotation.y = Math.sin(t * 0.7) * 0.12;
     renderer.render(scene, camera);
   });
 }

@@ -3,7 +3,7 @@
 import { compileImageTarget } from './compile.js';
 import { analyse, createStroke, addStrokePoints, rebuildFromMask, toJSON } from './card.js';
 import { createPreview } from './preview.js';
-import { saveSession } from './store.js';
+import { saveSession, getHistory, saveHistoryEntry } from './store.js';
 import { convertHeic, isHeic } from './heic.js';
 
 const dropEl = document.getElementById('drop');
@@ -22,6 +22,10 @@ const openViewerEl = document.getElementById('openViewer');
 const resetCutEl = document.getElementById('resetCut');
 const undoBtnEl = document.getElementById('undoBtn');
 const assistNoteEl = document.getElementById('assistNote');
+const brushKeepEl = document.getElementById('brushKeep');
+const brushRemoveEl = document.getElementById('brushRemove');
+const historySectionEl = document.getElementById('history');
+const historyListEl = document.getElementById('historyList');
 
 const viewer = createPreview(document.getElementById('preview3d'));
 const previewCtx = previewEl.getContext('2d');
@@ -41,6 +45,22 @@ let history = [];
 let undoCount = 0;
 let stroke = null;
 let lastPoint = null;
+let brushMode = 'keep';   // green = select wanted (default), red = remove unwanted
+let resetMask = null;     // automatic cutout, restored by "Reset"
+let historyId = null;     // id of this picture in the 24h history store
+let historyCreatedAt = null;
+
+function setBrushMode(mode) {
+  brushMode = mode === 'remove' ? 'remove' : 'keep';
+  const keep = brushMode === 'keep';
+  brushKeepEl.classList.toggle('active', keep);
+  brushKeepEl.setAttribute('aria-pressed', String(keep));
+  brushRemoveEl.classList.toggle('active', !keep);
+  brushRemoveEl.setAttribute('aria-pressed', String(!keep));
+}
+brushKeepEl.addEventListener('click', () => setBrushMode('keep'));
+brushRemoveEl.addEventListener('click', () => setBrushMode('remove'));
+setBrushMode('keep');
 
 function assistLevel() {
   if (undoCount >= 5) return 0;
@@ -189,6 +209,7 @@ previewEl.addEventListener('pointerdown', (e) => {
   stroke = createStroke(result, {
     radius: Math.max(10, Math.round(Math.max(result.w, result.h) * 0.06)),
     assist: assistLevel(),
+    mode: brushMode,
   });
   addStrokePoints(stroke, [p]);
   lastPoint = p;
@@ -241,13 +262,9 @@ undoBtnEl.addEventListener('click', () => {
 });
 
 resetCutEl.addEventListener('click', () => {
-  if (!sourceImg) return;
-  let fresh;
-  try {
-    fresh = analyse(sourceImg);
-  } catch {
-    return;
-  }
+  if (!resetMask) return;
+  const fresh = rebuildFromMask(result, resetMask.slice());
+  if (!fresh) return;
   result = fresh;
   history = [];
   undoCount = 0;
@@ -269,6 +286,8 @@ async function handleFile(file) {
 
   mindBlob = null;
   cardJson = null;
+  historyId = null;
+  historyCreatedAt = null;
   setReady(false);
 
   progressEl.classList.add('visible');
@@ -290,9 +309,12 @@ async function handleFile(file) {
   try {
     result = analyse(img);
     sourceImg = img;
+    resetMask = result.mask.slice();
     history = [];
     undoCount = 0;
     stroke = null;
+    lastPoint = null;
+    setBrushMode('keep');
     updateEditUi();
   } catch (err) {
     if (id !== runId) return;
@@ -388,4 +410,130 @@ async function handOff(id) {
   } catch (err) {
     console.warn('could not save the hand-off', err);
   }
+
+  // Once the .mind exists the picture is complete enough to be kept in the
+  // 24-hour history; later brush edits update the same entry.
+  if (mindBlob && cardJson && resetMask && result) {
+    if (!historyId) {
+      historyId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      historyCreatedAt = Date.now();
+    }
+    try {
+      await saveHistoryEntry({
+        id: historyId,
+        name: cardName,
+        createdAt: historyCreatedAt,
+        card: cardJson,
+        mind: mindBlob,
+        mask: result.mask.slice(),
+        autoMask: resetMask.slice(),
+        w: result.w,
+        h: result.h,
+        method: result.method,
+      });
+    } catch (err) {
+      console.warn('could not save history', err);
+    }
+    void refreshHistory();
+  }
 }
+
+// ---- history (last 24 hours) ----------------------------------------------
+
+function timeAgo(ts) {
+  const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (s < 60) return 'just now';
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  return `${h} h ago`;
+}
+
+async function refreshHistory() {
+  let entries = [];
+  try {
+    entries = await getHistory();
+  } catch (err) {
+    console.warn('could not read history', err);
+  }
+
+  if (!entries.length) {
+    historySectionEl.hidden = true;
+    historyListEl.replaceChildren();
+    return;
+  }
+  historySectionEl.hidden = false;
+  historyListEl.replaceChildren(...entries.map((entry) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'history-item';
+
+    const img = document.createElement('img');
+    img.src = entry.card?.imageUrl || '';
+    img.alt = '';
+
+    const meta = document.createElement('span');
+    meta.className = 'history-meta';
+    const name = document.createElement('b');
+    name.textContent = entry.name || 'picture';
+    const when = document.createElement('small');
+    when.textContent = timeAgo(entry.createdAt);
+    meta.append(name, when);
+
+    btn.append(img, meta);
+    btn.addEventListener('click', () => { void loadHistoryEntry(entry); });
+    return btn;
+  }));
+}
+
+async function loadHistoryEntry(entry) {
+  const id = ++runId;
+
+  let img;
+  try {
+    img = await loadImageEl(entry.card.imageUrl);
+  } catch (err) {
+    console.warn('that history picture could not be opened', err);
+    return;
+  }
+  if (id !== runId) return;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = entry.w;
+  canvas.height = entry.h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, entry.w, entry.h);
+  const imageData = ctx.getImageData(0, 0, entry.w, entry.h);
+
+  const mask = entry.mask instanceof Uint8Array ? entry.mask.slice() : new Uint8Array(entry.mask);
+  const base = { canvas, imageData, mask, w: entry.w, h: entry.h, method: entry.method || 'full' };
+  const restored = rebuildFromMask(base, mask);
+  if (!restored) return;
+
+  cardName = entry.name || 'picture';
+  downloadEl.download = `${cardName}.mind`;
+  mindBlob = entry.mind || null;
+  if (mindBlob) {
+    if (compiledUrl) URL.revokeObjectURL(compiledUrl);
+    compiledUrl = URL.createObjectURL(mindBlob);
+    downloadEl.href = compiledUrl;
+  }
+
+  result = restored;
+  sourceImg = img;
+  const auto = entry.autoMask && entry.autoMask.length === mask.length ? entry.autoMask : mask;
+  resetMask = auto instanceof Uint8Array ? auto.slice() : new Uint8Array(auto);
+  history = [];
+  undoCount = 0;
+  stroke = null;
+  lastPoint = null;
+  historyId = entry.id;
+  historyCreatedAt = entry.createdAt;
+  setBrushMode('keep');
+  updateEditUi();
+  progressEl.classList.remove('visible');
+  showResult();
+  setReady(!!mindBlob);
+}
+
+void refreshHistory();
