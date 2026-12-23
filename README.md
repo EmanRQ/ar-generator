@@ -155,3 +155,33 @@ normalisation a plain box reads as a box and an oval reads as round.
 - A tracking-quality check on the picture before compiling.
 - Cards: saved shape + editable text alongside the `.mind`.
 - Calm visual mode for the learning use case.
+
+## Backup / restore
+
+Milestone tag **`core-working-v1`** marks the first fully working core:
+upload/take photo → cutout → green/red brush edit → extruded pop-up → camera
+check → MindAR AR, plus HEIC support, 24-hour history and smoothed tracking.
+
+A standalone snapshot also lives outside the project:
+
+```
+C:\Users\Eman\Desktop\AR Generator Backups\ar-generator-core-working-v1-2026-12-23.zip
+```
+
+Restore from git (discards anything committed after the tag):
+
+```powershell
+git reset --hard core-working-v1
+```
+
+Or from the zip — extract it to a fresh folder, then:
+
+```powershell
+npm install --ignore-scripts
+npm run build
+npm run preview   # https://desktop-iaik8jq.tail5da516.ts.net:5180/
+```
+
+`.certs/` (private key) and `.diag.log` are not in the backup. Regenerate the
+trusted cert with the `tailscale cert ...` command above; without it Vite
+falls back to the self-signed cert.
