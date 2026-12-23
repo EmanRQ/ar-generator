@@ -26,7 +26,15 @@
     .drop:hover, .drop.dragover { border-color: var(--accent); background: rgba(53,224,255,.06); }
     .drop b { font-size: 20px; display: block; margin-bottom: 0.4rem; }
     .drop span { color: var(--dim); font-size: 14px; }
-    input[type=file] { display: none; }
+    input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0;
+      overflow: hidden; pointer-events: none; }
+    .pick-row { display: flex; gap: .7rem; justify-content: center; flex-wrap: wrap;
+      margin-top: 1.1rem; position: relative; z-index: 1; }
+    .pick { padding: .85rem 1.4rem; border-radius: 10px; border: 0; cursor: pointer;
+      font-weight: 700; font-size: 15px; font-family: inherit;
+      background: var(--accent); color: #04121a; display: inline-block; }
+    .pick.ghost { background: transparent; color: var(--paper);
+      border: 1px solid rgba(255,255,255,.24); }
 
     /* ---------- progress ---------- */
     #progress { display: none; margin-top: 1.5rem; text-align: center; }
@@ -87,11 +95,16 @@
   </header>
 
   <main>
-    <label class="drop" id="drop">
-      <b>Drop a picture here, or tap to choose</b>
-      <span>A photo, a drawing, a logo — clean backgrounds give the cleanest pop-up.</span>
+    <div class="drop" id="drop">
+      <b>Take a photo, or pick a picture</b>
+      <span>Photograph the real thing straight on — a plain background gives the cleanest pop-up.</span>
+      <div class="pick-row">
+        <label class="pick" for="camera">Take photo</label>
+        <label class="pick ghost" for="file">Choose a picture</label>
+      </div>
+      <input type="file" id="camera" accept="image/*" capture="environment" />
       <input type="file" id="file" accept="image/*" />
-    </label>
+    </div>
 
     <div id="progress">
       <progress id="bar" value="0" max="100"></progress>
@@ -125,7 +138,7 @@
           <a id="download" class="btn ghost" download="target.mind" aria-disabled="true">Download .mind</a>
           <a id="openViewer" class="btn" href="./viewer.html" aria-disabled="true">Open AR viewer</a>
         </div>
-        <p class="note" id="scanNote">Print the picture, or keep it open on a second screen, then point the viewer's camera at it.</p>
+        <p class="note" id="scanNote">Keep the real thing you photographed handy. The viewer uses this phone's camera to find it and pop the card up on top.</p>
       </div>
     </div>
   </main>

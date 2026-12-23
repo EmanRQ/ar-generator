@@ -7,6 +7,7 @@ import { saveSession } from './store.js';
 
 const dropEl = document.getElementById('drop');
 const fileEl = document.getElementById('file');
+const cameraEl = document.getElementById('camera');
 const progressEl = document.getElementById('progress');
 const barEl = document.getElementById('bar');
 const statusEl = document.getElementById('status');
@@ -28,6 +29,7 @@ let cardJson = null;
 let result = null;
 let sourceImg = null;
 let cardName = 'target';
+let runId = 0;
 
 function report(text) { statusEl.textContent = text; }
 
@@ -43,6 +45,41 @@ function loadImageEl(src) {
     img.onerror = () => reject(new Error('that picture could not be opened'));
     img.src = src;
   });
+}
+
+const IMAGE_EXT = /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i;
+
+function looksLikeImage(file) {
+  // Some camera/gallery pickers leave `type` empty; fall back to the name.
+  return file.type ? file.type.startsWith('image/') : IMAGE_EXT.test(file.name || '');
+}
+
+function looksHeic(file) {
+  return /hei[cf]/i.test(file.type || '') || /\.(heic|heif)$/i.test(file.name || '');
+}
+
+/**
+ * Decode a picked file. Falls back to createImageBitmap for formats the <img>
+ * element refuses, and always says *what* failed so a phone screenshot is
+ * enough to diagnose it.
+ */
+async function openPicture(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    return await loadImageEl(url);
+  } catch (err) {
+    if (looksHeic(file)) {
+      throw new Error('HEIC photos cannot be opened by this browser. Use “Take photo”, or set the camera to JPEG and try again.');
+    }
+    try {
+      return await createImageBitmap(file);
+    } catch {
+      const kb = Math.max(1, Math.round((file.size || 0) / 1024));
+      throw new Error(`could not open “${file.name || 'picture'}” (${file.type || 'unknown type'}, ${kb} KB). Try a JPEG or a screenshot of it.`);
+    }
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 const MASK_NOTES = {
@@ -63,9 +100,20 @@ dropEl.addEventListener('drop', (e) => {
   if (file) handleFile(file);
 });
 
-fileEl.addEventListener('change', () => {
-  if (fileEl.files?.[0]) handleFile(fileEl.files[0]);
+// Tapping empty space in the drop zone picks a picture (desktop convenience).
+dropEl.addEventListener('click', (e) => {
+  if (e.target.closest('label, input, button, a')) return;
+  fileEl.click();
 });
+
+function onPicked(input) {
+  const file = input.files?.[0];
+  input.value = ''; // allow picking the same file again after an error
+  if (file) handleFile(file);
+}
+
+fileEl.addEventListener('change', () => onPicked(fileEl));
+cameraEl.addEventListener('change', () => onPicked(cameraEl));
 
 // Tap the picture to erase whatever region you touched. The canvas holds the
 // raster the mask was computed from, so the click maps 1:1.
@@ -96,12 +144,15 @@ resetCutEl.addEventListener('click', () => {
 });
 
 async function handleFile(file) {
-  if (!file.type.startsWith('image/')) {
-    report('That is not an image.');
+  const id = ++runId; // a newer pick supersedes anything still in flight
+
+  if (!looksLikeImage(file)) {
+    progressEl.classList.add('visible');
+    report('That does not look like a picture. Try a JPEG or PNG.');
     return;
   }
 
-  cardName = file.name.replace(/\.[^.]+$/, '');
+  cardName = (file.name || 'target').replace(/\.[^.]+$/, '') || 'target';
   downloadEl.download = `${cardName}.mind`;
 
   mindBlob = null;
@@ -114,11 +165,14 @@ async function handleFile(file) {
 
   let img;
   try {
-    img = await loadImageEl(URL.createObjectURL(file));
+    img = await openPicture(file);
   } catch (err) {
+    if (id !== runId) return;
+    console.error(err);
     report(err.message);
     return;
   }
+  if (id !== runId) return;
 
   report('finding the shape…');
   try {
@@ -126,6 +180,7 @@ async function handleFile(file) {
     sourceImg = img;
     resetCutEl.hidden = true;
   } catch (err) {
+    if (id !== runId) return;
     console.error(err);
     report(`could not find a shape: ${err.message}`);
     return;
@@ -138,9 +193,11 @@ async function handleFile(file) {
   barEl.value = 0;
   try {
     const bytes = await compileImageTarget(img, (pct) => {
+      if (id !== runId) return;
       barEl.value = Math.round(pct);
       report(`building AR tracking data… ${Math.round(pct)}%`);
     });
+    if (id !== runId) return;
     barEl.value = 100;
 
     if (compiledUrl) URL.revokeObjectURL(compiledUrl);
@@ -148,10 +205,12 @@ async function handleFile(file) {
     compiledUrl = URL.createObjectURL(mindBlob);
     downloadEl.href = compiledUrl;
 
-    await handOff();
+    await handOff(id);
+    if (id !== runId) return;
     setReady(true);
     progressEl.classList.remove('visible');
   } catch (err) {
+    if (id !== runId) return;
     console.error(err);
     report(`AR data failed: ${err?.message ?? err}`);
   }
@@ -198,10 +257,11 @@ function showResult() {
 }
 
 /** Persist both halves so the viewer can pick them up without a file picker. */
-async function handOff() {
-  if (!cardJson || !mindBlob) return;
+async function handOff(id) {
+  if (id !== runId || !cardJson || !mindBlob) return;
+  const payload = { mind: mindBlob, card: cardJson, name: cardName };
   try {
-    await saveSession({ mind: mindBlob, card: cardJson, name: cardName });
+    await saveSession(payload);
   } catch (err) {
     console.warn('could not save the hand-off', err);
   }
