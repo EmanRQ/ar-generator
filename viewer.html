@@ -12,8 +12,10 @@
     html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
       font-family: "Segoe UI", system-ui, sans-serif; color: var(--paper); }
 
-    #ar { position: fixed; inset: 0; }
-    #ar canvas { display: block; }
+    #ar { position: fixed; inset: 0; touch-action: none; }
+    #ar canvas { display: block; touch-action: none; }
+    /* MindAR inserts helper overlay divs inside #ar; they must not eat finger events */
+    #ar > div { pointer-events: none; }
 
     #hud {
       position: fixed; inset: 0; pointer-events: none;
@@ -21,6 +23,7 @@
       padding: 3vmin; transition: opacity .3s ease;
     }
     #status { margin-top: .4em; font-size: 14px; color: var(--paper); }
+    #gestureHint { margin-top: .25em; font-size: 11px; color: rgba(255,255,255,.65); }
     #back {
       pointer-events: auto;
       background: rgba(11,13,18,.75); color: var(--paper);
@@ -69,7 +72,10 @@
 
   <div id="hud" hidden>
     <button id="back">← Back</button>
-    <div id="status">waiting for target…</div>
+    <div>
+      <div id="status">waiting for target…</div>
+      <div id="gestureHint">Drag the object to spin · pinch to zoom · double-tap to reset</div>
+    </div>
   </div>
 
   <div id="boot" hidden>

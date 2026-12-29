@@ -410,9 +410,85 @@ async function run(targetSrc, targetName, card, { saved = false } = {}) {
 
   if (statusEl.textContent === 'starting camera…') statusEl.textContent = 'searching…';
 
-  // The anchored object stays still on the target — no bob or sway of our own
-  // (that only added to the perceived shaking).
+  // --- finger gestures on the 3D object ---------------------------------
+  // One finger drag = spin (yaw + pitch, with a little inertia when released)
+  // Two fingers = pinch to zoom the object
+  // Double-tap = reset the object's orientation and size
+  const canvas = renderer.domElement;
+  canvas.style.touchAction = 'none';
+  const pointers = new Map();
+  const spin = { yaw: 0, pitch: 0, scale: 1, vy: 0 };
+  let lastTap = 0;
+  let pinchDist = 0;
+
+  const applyObject = () => {
+    object.rotation.y = spin.yaw;
+    object.rotation.x = spin.pitch;
+    object.scale.setScalar(spin.scale);
+  };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    canvas.setPointerCapture?.(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+    } else if (pointers.size === 1) {
+      const now = performance.now();
+      if (now - lastTap < 300) {
+        spin.yaw = 0;
+        spin.pitch = 0;
+        spin.scale = 1;
+        spin.vy = 0;
+        applyObject();
+      }
+      lastTap = now;
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    e.preventDefault();
+    const dx = e.clientX - p.x;
+    const dy = e.clientY - p.y;
+    p.x = e.clientX;
+    p.y = e.clientY;
+
+    if (pointers.size === 1) {
+      spin.yaw += dx * 0.012;
+      spin.pitch = Math.max(-1.3, Math.min(1.3, spin.pitch + dy * 0.012));
+      spin.vy = dx * 0.35;
+      applyObject();
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinchDist > 0) {
+        spin.scale = Math.max(0.4, Math.min(2.5, spin.scale * (d / pinchDist)));
+      }
+      pinchDist = d;
+      applyObject();
+    }
+  });
+
+  const endPointer = (e) => {
+    pointers.delete(e.pointerId);
+    pinchDist = 0;
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+
+  const clock = new THREE.Clock();
+  // No bob or sway of our own — the object sits still on the target until a
+  // finger moves it.
   renderer.setAnimationLoop(() => {
+    const dt = Math.min(clock.getDelta(), 0.05);
+    if (pointers.size === 0 && Math.abs(spin.vy) > 0.002) {
+      spin.yaw += spin.vy * dt;
+      spin.vy *= 0.92;
+      applyObject();
+    }
     renderer.render(scene, camera);
   });
 }

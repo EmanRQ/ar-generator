@@ -65,6 +65,8 @@ not show up after switching to the hostname link; upload it once more there.
    off (free brush). **Reset** returns to the automatic cutout.
 4. **Open AR viewer** — the `.mind` and the card are already in IndexedDB.
 5. Point the camera at the picture (printed, or on a second screen).
+   Once the object is on screen: **drag** with one finger to spin it,
+   **pinch** to zoom, **double-tap** to reset.
 
 Sample CC0 animal images for trying it out (and for the demo video) are in
 [`samples/`](samples/README.md) — a mallard duck and a scarlet macaw on white
