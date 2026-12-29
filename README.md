@@ -66,6 +66,10 @@ not show up after switching to the hostname link; upload it once more there.
 4. **Open AR viewer** — the `.mind` and the card are already in IndexedDB.
 5. Point the camera at the picture (printed, or on a second screen).
 
+Sample CC0 animal images for trying it out (and for the demo video) are in
+[`samples/`](samples/README.md) — a mallard duck and a scarlet macaw on white
+backgrounds.
+
 Pictures made on this phone are kept in **Recent pictures** for 24 hours
 (IndexedDB `history` store); tap one to reopen it with its edits, or open the
 viewer with it again.
