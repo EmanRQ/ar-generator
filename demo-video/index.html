@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: 'Ink Free'; src: url('assets/fonts/Inkfree.ttf') format('truetype'); }
+      @font-face { font-family: 'Segoe Print'; src: url('assets/fonts/segoepr.ttf') format('truetype'); font-weight: 400; }
+      @font-face { font-family: 'Segoe Print'; src: url('assets/fonts/segoeprb.ttf') format('truetype'); font-weight: 700; }
+
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #f6f2e7; }
+      #root { position: relative; width: 1920px; height: 1080px; overflow: hidden;
+        font-family: 'Segoe Print', sans-serif; color: #1f2a37; }
+
+      /* ---------- whiteboard ---------- */
+      #board { position: absolute; inset: 0;
+        background:
+          radial-gradient(circle at 18% 12%, #fffdf6 0%, rgba(255,253,246,0) 58%),
+          radial-gradient(circle at 86% 92%, rgba(226,216,194,.45) 0%, rgba(226,216,194,0) 62%),
+          #f6f2e7; }
+      #board::before { content: ''; position: absolute; inset: 0;
+        background-image: radial-gradient(rgba(40,60,90,.085) 1.4px, transparent 1.9px);
+        background-size: 36px 36px; opacity: .5; }
+      #board::after { content: ''; position: absolute; inset: 0;
+        box-shadow: inset 0 0 200px rgba(110,90,50,.16); }
+
+      /* ---------- phone ---------- */
+      #phoneWrap { position: absolute; left: 1300px; top: 43px; width: 478px; height: 994px;
+        opacity: 0; z-index: 4; }
+      #phoneBezel { position: absolute; inset: 0; border-radius: 66px;
+        background: linear-gradient(145deg, #2a3142, #11151d 62%);
+        box-shadow: 0 30px 60px rgba(40,35,20,.30), inset 0 0 0 2px rgba(255,255,255,.08); }
+      .vid { position: absolute; left: 15px; top: 15px; width: 448px; height: 964px;
+        border-radius: 52px; object-fit: cover; background: #000; z-index: 2; }
+
+      /* ---------- flow bar ---------- */
+      #flowBar { position: absolute; left: 90px; top: 68px; display: flex; align-items: center;
+        gap: 12px; z-index: 3; font-family: 'Segoe Print'; font-weight: 700; font-size: 32px;
+        color: #334150; opacity: 0; }
+      .fs { position: relative; padding: 4px 16px 6px; isolation: isolate; }
+      .fhl { position: absolute; left: 2px; right: 2px; top: 5px; bottom: 1px; background: #ffe066;
+        border-radius: 12px 16px 10px 14px; z-index: -1; transform-origin: left center; transform: scaleX(0); }
+      .ftxt { position: relative; }
+      .ftick { position: absolute; right: -18px; top: -18px; width: 32px; height: 32px; overflow: visible; }
+      .ftick path { fill: none; stroke: #1e8e5a; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round;
+        stroke-dasharray: 1; stroke-dashoffset: 1; }
+      .farr { color: #5f6a76; font-size: 30px; padding-bottom: 4px; }
+
+      /* ---------- caption beats ---------- */
+      .beat { position: absolute; left: 96px; top: 238px; width: 790px; z-index: 3; }
+      .eyebrow { font-family: 'Segoe Print'; font-weight: 700; font-size: 30px; letter-spacing: 1.6px;
+        color: #0f7f9c; margin-bottom: 8px; }
+      .head { font-family: 'Ink Free'; font-size: 92px; line-height: 1.02; color: #1b2632;
+        letter-spacing: -0.5px; margin: 0 0 6px; }
+      .ul { display: block; width: 540px; height: 26px; margin: 0 0 18px; overflow: visible; }
+      .ul path { fill: none; stroke: #e0503a; stroke-width: 9; stroke-linecap: round;
+        stroke-dasharray: 1; stroke-dashoffset: 1; }
+      .sub { font-family: 'Segoe Print'; font-weight: 700; font-size: 38px; line-height: 1.42;
+        color: #2f3b48; margin: 0 0 8px; }
+      .sub2 { font-family: 'Segoe Print'; font-weight: 400; font-size: 32px; line-height: 1.45;
+        color: #55616e; margin: 0; }
+
+      /* ---------- pointing arrow ---------- */
+      #pointArrow { position: absolute; left: 880px; top: 690px; width: 400px; height: 250px;
+        z-index: 2; overflow: visible; opacity: 0; }
+      #pointArrow path { fill: none; stroke: #e0503a; stroke-width: 8; stroke-linecap: round;
+        stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+
+      /* ---------- intro ---------- */
+      #introWrap { position: absolute; inset: 0; z-index: 3; }
+      #inEyebrow { position: absolute; left: 142px; top: 156px; font-family: 'Segoe Print'; font-weight: 700;
+        font-size: 36px; letter-spacing: 5px; color: #0f7f9c; }
+      #inTitle { position: absolute; left: 126px; top: 196px; font-family: 'Ink Free'; font-size: 208px;
+        line-height: 1; color: #1b2632; letter-spacing: -2px; white-space: nowrap; }
+      #inHl { position: absolute; left: 150px; top: 424px; width: 760px; height: 38px; background: #ffe066;
+        border-radius: 16px 22px 14px 20px; transform-origin: left center; transform: scaleX(0); }
+      #inTag { position: absolute; left: 140px; top: 488px; width: 1180px; font-family: 'Segoe Print';
+        font-weight: 700; font-size: 62px; line-height: 1.32; color: #263140; }
+      #inNote { position: absolute; left: 144px; top: 664px; font-family: 'Segoe Print'; font-weight: 400;
+        font-size: 36px; color: #5b6673; }
+      #inPhone { position: absolute; left: 1420px; top: 118px; width: 300px; height: 600px; overflow: visible; }
+      #inPhone path { fill: none; stroke: #263140; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round;
+        stroke-dasharray: 1; stroke-dashoffset: 1; }
+      #inDuck { position: absolute; left: 1436px; top: 300px; width: 268px; transform-origin: 50% 85%; }
+      .spark { position: absolute; width: 64px; height: 64px; overflow: visible; }
+      .spark path { fill: #ffe066; stroke: #e0a800; stroke-width: 3; stroke-linejoin: round; }
+      #inSpark1 { left: 1690px; top: 210px; }
+      #inSpark2 { left: 1350px; top: 560px; width: 46px; height: 46px; }
+      #inMini { position: absolute; left: 1400px; top: 742px; font-family: 'Ink Free'; font-size: 44px;
+        color: #e0503a; transform: rotate(-3deg); }
+
+      /* ---------- outro ---------- */
+      #outro { position: absolute; inset: 0; z-index: 5; }
+      #outTitle { position: absolute; left: 128px; top: 120px; font-family: 'Ink Free'; font-size: 168px;
+        line-height: 1; color: #1b2632; white-space: nowrap; }
+      #outHl { position: absolute; left: 150px; top: 292px; width: 600px; height: 32px; background: #ffe066;
+        border-radius: 14px 18px 12px 18px; transform-origin: left center; transform: scaleX(0); }
+      #outSub { position: absolute; left: 140px; top: 344px; font-family: 'Segoe Print'; font-weight: 700;
+        font-size: 40px; color: #334150; }
+      #outFlow { position: absolute; left: 140px; top: 446px; display: flex; align-items: center; gap: 20px; }
+      .osum { position: relative; display: inline-flex; align-items: center; gap: 10px; padding: 14px 26px 16px;
+        border: 4px solid #2b3644; border-radius: 20px 26px 18px 24px / 24px 18px 26px 20px;
+        font-family: 'Segoe Print'; font-weight: 700; font-size: 42px; color: #1f2a37; background: #fffdf7; }
+      .osum:nth-child(3) { transform: rotate(1.2deg); }
+      .osum:nth-child(5) { transform: rotate(-1deg); }
+      .otick { width: 34px; height: 34px; overflow: visible; }
+      .otick path { fill: none; stroke: #1e8e5a; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round;
+        stroke-dasharray: 1; stroke-dashoffset: 1; }
+      .oarr { font-family: 'Segoe Print'; font-weight: 700; font-size: 44px; color: #5f6a76; }
+      #outTry { position: absolute; left: 140px; top: 636px; font-family: 'Ink Free'; font-size: 96px;
+        color: #1b2632; white-space: nowrap; z-index: 2; }
+      #outTryHl { position: absolute; left: 136px; top: 712px; width: 880px; height: 34px; background: #ffe066;
+        border-radius: 12px 18px 12px 16px; transform-origin: left center; transform: scaleX(0); z-index: 1; }
+      #outNote { position: absolute; left: 142px; top: 786px; font-family: 'Segoe Print'; font-weight: 400;
+        font-size: 32px; color: #55616e; }
+      #outCode { position: absolute; left: 142px; top: 848px; font-family: 'Segoe Print'; font-weight: 700;
+        font-size: 30px; color: #0f7f9c; }
+      #outDuck { position: absolute; right: 110px; top: 64px; width: 340px; transform-origin: 50% 100%; }
+      #outTiger { position: absolute; right: 70px; bottom: 54px; width: 280px; transform-origin: 50% 100%; }
+      .ostar { position: absolute; width: 60px; height: 60px; overflow: visible; }
+      .ostar path { fill: #ffe066; stroke: #e0a800; stroke-width: 3; stroke-linejoin: round; }
+      #os1 { right: 470px; top: 90px; }
+      #os2 { right: 520px; bottom: 240px; width: 44px; height: 44px; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="44.6" data-width="1920" data-height="1080">
+      <div id="board"></div>
+
+      <!-- ============ INTRO ============ -->
+      <div id="introWrap" class="clip" data-start="0" data-duration="5.6" data-track-index="1">
+        <div id="inEyebrow">AR GENERATOR</div>
+        <div id="inTitle">Jom Kenal</div>
+        <div id="inHl"></div>
+        <div id="inTag">Turn any picture into a 3D pop-up in AR.</div>
+        <div id="inNote">for primary Science · inclusive learning · runs in the browser</div>
+        <svg id="inPhone" viewBox="0 0 300 600">
+          <path class="phoneLine" pathLength="1" d="M66 20 h168 a46 46 0 0 1 46 46 v468 a46 46 0 0 1 -46 46 h-168 a46 46 0 0 1 -46 -46 v-468 a46 46 0 0 1 46 -46 z" />
+          <path class="phoneLine" pathLength="1" d="M120 48 h60" />
+        </svg>
+        <img id="inDuck" src="assets/duck-cutout.png" alt="" />
+        <svg id="inSpark1" class="spark" viewBox="0 0 64 64"><path d="M32 4 C35 24 40 29 60 32 C40 35 35 40 32 60 C29 40 24 35 4 32 C24 29 29 24 32 4 Z" /></svg>
+        <svg id="inSpark2" class="spark" viewBox="0 0 64 64"><path d="M32 4 C35 24 40 29 60 32 C40 35 35 40 32 60 C29 40 24 35 4 32 C24 29 29 24 32 4 Z" /></svg>
+        <div id="inMini">photo → 3D pop-up!</div>
+      </div>
+
+      <!-- ============ FLOW BAR ============ -->
+      <div id="flowBar">
+        <div class="fs" id="fs1"><span class="fhl"></span><span class="ftxt">Upload</span>
+          <svg class="ftick" viewBox="0 0 40 40"><path pathLength="1" d="M7 21 l8 8 l18 -20" /></svg></div>
+        <span class="farr">→</span>
+        <div class="fs" id="fs2"><span class="fhl"></span><span class="ftxt">Cut out</span>
+          <svg class="ftick" viewBox="0 0 40 40"><path pathLength="1" d="M7 21 l8 8 l18 -20" /></svg></div>
+        <span class="farr">→</span>
+        <div class="fs" id="fs3"><span class="fhl"></span><span class="ftxt">Pop-up</span>
+          <svg class="ftick" viewBox="0 0 40 40"><path pathLength="1" d="M7 21 l8 8 l18 -20" /></svg></div>
+        <span class="farr">→</span>
+        <div class="fs" id="fs4"><span class="fhl"></span><span class="ftxt">Scan &amp; view</span>
+          <svg class="ftick" viewBox="0 0 40 40"><path pathLength="1" d="M7 21 l8 8 l18 -20" /></svg></div>
+      </div>
+
+      <!-- ============ PHONE ============ -->
+      <div id="phoneWrap">
+        <div id="phoneBezel"></div>
+        <video id="vidA" class="clip vid" data-start="5.6" data-duration="20.96" data-track-index="0"
+          src="assets/rawA.mp4" muted playsinline preload="auto"></video>
+        <video id="vidB" class="clip vid" data-start="26.56" data-duration="11.4" data-media-start="0.8"
+          data-track-index="0" src="assets/rawB.mp4" muted playsinline preload="auto"></video>
+      </div>
+
+      <!-- ============ POINTING ARROW ============ -->
+      <svg id="pointArrow" viewBox="0 0 400 250">
+        <path class="pa1" pathLength="1" d="M14 214 C 70 110, 180 44, 328 96" />
+        <path class="pa2" pathLength="1" d="M286 62 C 306 78, 322 90, 334 100 C 316 104, 298 110, 282 120" />
+      </svg>
+
+      <!-- ============ CAPTION BEATS ============ -->
+      <div class="beat clip" id="b1" data-start="5.6" data-duration="1.8" data-track-index="2">
+        <div class="beatInner">
+          <div class="eyebrow">STEP 1 · OPEN</div>
+          <div class="head">Open the website</div>
+          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 5, 260 22, 400 10 S 500 8, 534 14" /></svg>
+          <div class="sub">In your phone browser: ar.eman.science</div>
+          <div class="sub2">No app to install — nothing to download.</div>
+        </div>
+      </div>
+
+      <div class="beat clip" id="b2" data-start="7.4" data-duration="3.2" data-track-index="2">
+        <div class="beatInner">
+          <div class="eyebrow">STEP 2 · UPLOAD</div>
+          <div class="head">Pick any picture</div>
+          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 6, 260 21, 400 10 S 500 7, 534 14" /></svg>
+          <div class="sub">Example 1 — a mallard duck (bird).</div>
+          <div class="sub2">Take a photo or choose one from the phone.</div>
+        </div>
+      </div>
+
+      <div class="beat clip" id="b3" data-start="10.6" data-duration="3.7" data-track-index="2">
+        <div class="beatInner">
+          <div class="eyebrow">STEP 3 · CUT OUT</div>
+          <div class="head">Background removed automatically</div>
+          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 5, 260 22, 400 10 S 500 8, 534 14" /></svg>
+          <div class="sub">Plain background → instant cutout.</div>
+          <div class="sub2">Busy background → on-device AI finds the animal.</div>
+        </div>
+      </div>
+
+      <div class="beat clip" id="b4" data-start="14.3" data-duration="3.6" data-track-index="2">
+        <div class="beatInner">
+          <div class="eyebrow">STEP 3 · POP-UP</div>
+          <div class="head">A 3D pop-up appears</div>
+          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 6, 260 21, 400 10 S 500 7, 534 14" /></svg>
+          <div class="sub">The cutout gets depth and becomes a real 3D card.</div>
+          <div class="sub2">Drag to spin it · shape details are shown below.</div>
+        </div>
+      </div>
+
+      <div class="beat clip" id="b5" data-start="17.9" data-duration="2.5" data-track-index="2">
+        <div class="beatInner">
+          <div class="eyebrow">STEP 4 · SCAN &amp; VIEW</div>
+          <div class="head">Open the AR viewer</div>
+          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 5, 260 22, 400 10 S 500 8, 534 14" /></svg>
+          <div class="sub">Allow the camera, then point it at the picture.</div>
+        </div>
+      </div>
+
+      <div class="beat clip" id="b6" data-start="20.4" data-duration="6.16" data-track-index="2">
+        <div class="beatInner">
+          <div class="eyebrow">LOCKED ON!</div>
+          <div class="head">The bird pops out in AR!</div>
+          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 5, 260 22, 400 10 S 500 8, 534 14" /></svg>
+          <div class="sub">The 3D duck sits right on the printed picture.</div>
+          <div class="sub2">Drag to spin · pinch to zoom · double-tap to reset.</div>
+        </div>
+      </div>
+
+      <div class="beat clip" id="b7" data-start="26.56" data-duration="3.64" data-track-index="2">
+        <div class="beatInner">
+          <div class="eyebrow">EXAMPLE 2</div>
+          <div class="head">Now a tiger!</div>
+          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 6, 260 21, 400 10 S 500 7, 534 14" /></svg>
+          <div class="sub">Choose another picture — any animal works.</div>
+          <div class="sub2">Bird · tiger · cat · dog · potted plant…</div>
+        </div>
+      </div>
+
+      <div class="beat clip" id="b8" data-start="30.2" data-duration="3.8" data-track-index="2">
+        <div class="beatInner">
+          <div class="eyebrow">SAME MAGIC</div>
+          <div class="head">A 3D tiger in seconds</div>
+          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 5, 260 22, 400 10 S 500 8, 534 14" /></svg>
+          <div class="sub">Transparent PNGs keep their cutout.</div>
+          <div class="sub2">Everything else is cut out automatically, or refined with the green / red brush.</div>
+        </div>
+      </div>
+
+      <div class="beat clip" id="b9" data-start="34.0" data-duration="3.96" data-track-index="2">
+        <div class="beatInner">
+          <div class="eyebrow">READY TO USE</div>
+          <div class="head">Details &amp; recent pictures</div>
+          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 6, 260 21, 400 10 S 500 7, 534 14" /></svg>
+          <div class="sub">The “What we see” panel names the shape.</div>
+          <div class="sub2">The last 24 hours of pictures stay in Recent pictures.</div>
+        </div>
+      </div>
+
+      <!-- ============ OUTRO ============ -->
+      <div id="outro" class="clip" data-start="37.96" data-duration="6.64" data-track-index="1">
+        <div id="outTitle">Jom Kenal</div>
+        <div id="outHl"></div>
+        <div id="outSub">AR Generator — a web tool for primary Science</div>
+
+        <div id="outFlow">
+          <div class="osum"><svg class="otick" viewBox="0 0 40 40"><path pathLength="1" d="M7 21 l8 8 l18 -20" /></svg><span>Upload</span></div>
+          <span class="oarr">→</span>
+          <div class="osum"><svg class="otick" viewBox="0 0 40 40"><path pathLength="1" d="M7 21 l8 8 l18 -20" /></svg><span>Cut out</span></div>
+          <span class="oarr">→</span>
+          <div class="osum"><svg class="otick" viewBox="0 0 40 40"><path pathLength="1" d="M7 21 l8 8 l18 -20" /></svg><span>Pop-up</span></div>
+          <span class="oarr">→</span>
+          <div class="osum"><svg class="otick" viewBox="0 0 40 40"><path pathLength="1" d="M7 21 l8 8 l18 -20" /></svg><span>Scan &amp; view</span></div>
+        </div>
+
+        <div id="outTry">Try it: ar.eman.science</div>
+        <div id="outTryHl"></div>
+        <div id="outNote">No app install · runs in the browser · pictures stay on the device</div>
+        <div id="outCode">Code: github.com/EmanRQ/ar-generator</div>
+
+        <img id="outDuck" src="assets/duck-cutout.png" alt="" />
+        <img id="outTiger" src="assets/tiger-cutout.png" alt="" />
+        <svg id="os1" class="ostar" viewBox="0 0 64 64"><path d="M32 4 C35 24 40 29 60 32 C40 35 35 40 32 60 C29 40 24 35 4 32 C24 29 29 24 32 4 Z" /></svg>
+        <svg id="os2" class="ostar" viewBox="0 0 64 64"><path d="M32 4 C35 24 40 29 60 32 C40 35 35 40 32 60 C29 40 24 35 4 32 C24 29 29 24 32 4 Z" /></svg>
+      </div>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      const $ = (s) => document.querySelector(s);
+      const tw = (sel, from, to, time) => {
+        const el = $(sel);
+        if (el) tl.fromTo(el, from, to, time);
+      };
+
+      // ---------- INTRO ----------
+      tw('#inEyebrow', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, 0.2);
+      tw('#inTitle', { opacity: 0, clipPath: 'inset(-15% 100% -15% 0%)' },
+        { opacity: 1, clipPath: 'inset(-15% 0% -15% 0%)', duration: 0.85, ease: 'power2.inOut' }, 0.35);
+      tw('#inHl', { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: 'power2.out' }, 1.15);
+      tw('#inTag', { opacity: 0, clipPath: 'inset(-12% 100% -12% 0%)' },
+        { opacity: 1, clipPath: 'inset(-12% 0% -12% 0%)', duration: 0.75, ease: 'power2.inOut' }, 1.5);
+      tw('#inNote', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out' }, 2.35);
+      gsap.utils.toArray('#inPhone path').forEach((p, i) => {
+        tl.fromTo(p, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.9, ease: 'power2.inOut' }, 2.25 + i * 0.5);
+      });
+      tw('#inDuck', { opacity: 0, scale: 0.35, y: 70 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: 'back.out(1.7)' }, 3.05);
+      tw('#inSpark1', { opacity: 0, scale: 0, rotate: -40 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.4, ease: 'back.out(2)' }, 3.5);
+      tw('#inSpark2', { opacity: 0, scale: 0, rotate: 40 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.4, ease: 'back.out(2)' }, 3.68);
+      tw('#inMini', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, 3.55);
+
+      gsap.utils.toArray('#introWrap > *').forEach((el) => {
+        tl.to(el, { opacity: 0, y: '-=24', duration: 0.4, ease: 'power2.in' }, 5.15);
+      });
+
+      // ---------- PHONE IN / OUT ----------
+      tl.fromTo('#phoneWrap', { opacity: 0, y: 40, scale: 0.95 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: 'back.out(1.4)' }, 5.5);
+      tl.to('#phoneWrap', { opacity: 0, y: 36, duration: 0.45, ease: 'power2.in' }, 37.9);
+
+      // ---------- FLOW BAR ----------
+      tl.fromTo('#flowBar', { opacity: 0, y: -14 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out' }, 5.55);
+      tl.to('#flowBar', { opacity: 0, y: -14, duration: 0.4, ease: 'power2.in' }, 37.86);
+      const flow = [['#fs1', 5.8, 8.4], ['#fs2', 8.45, 11.2], ['#fs3', 11.25, 17.9], ['#fs4', 17.95, 20.9]];
+      flow.forEach(([sel, start, tick], i) => {
+        tw(sel + ' .fhl', { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: 'power2.out' }, start);
+        tw(sel + ' .ftick path', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.35, ease: 'power2.out' }, tick);
+        if (i < flow.length - 1) tl.to(sel + ' .fhl', { opacity: 0.35, duration: 0.3 }, tick + 0.12);
+      });
+
+      // ---------- ARROW ----------
+      tl.fromTo('#pointArrow', { opacity: 0 }, { opacity: 1, duration: 0.15 }, 5.95);
+      tw('#pointArrow .pa1', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.55, ease: 'power2.inOut' }, 6.0);
+      tw('#pointArrow .pa2', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.3, ease: 'power2.out' }, 6.5);
+      tl.to('#pointArrow', { opacity: 0, duration: 0.35 }, 37.8);
+
+      // ---------- CAPTION BEATS ----------
+      function beat(id, start) {
+        const root = '#' + id;
+        const el = (s) => $(root + ' ' + s);
+        if (el('.eyebrow')) tl.fromTo(el('.eyebrow'), { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.3, ease: 'power2.out' }, start + 0.05);
+        if (el('.head')) tl.fromTo(el('.head'), { opacity: 0, clipPath: 'inset(-20% 100% -20% 0%)' },
+          { opacity: 1, clipPath: 'inset(-20% 0% -20% 0%)', duration: 0.55, ease: 'power2.inOut' }, start + 0.12);
+        if (el('.ul path')) tl.fromTo(el('.ul path'), { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.45, ease: 'power2.inOut' }, start + 0.5);
+        if (el('.sub')) tl.fromTo(el('.sub'), { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, start + 0.5);
+        if (el('.sub2')) tl.fromTo(el('.sub2'), { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, start + 0.85);
+      }
+      beat('b1', 5.6);
+      beat('b2', 7.4);
+      beat('b3', 10.6);
+      beat('b4', 14.3);
+      beat('b5', 17.9);
+      beat('b6', 20.4);
+      beat('b7', 26.56);
+      beat('b8', 30.2);
+      beat('b9', 34.0);
+
+      // ---------- OUTRO ----------
+      tw('#outTitle', { opacity: 0, clipPath: 'inset(-15% 100% -15% 0%)' },
+        { opacity: 1, clipPath: 'inset(-15% 0% -15% 0%)', duration: 0.8, ease: 'power2.inOut' }, 38.15);
+      tw('#outHl', { scaleX: 0 }, { scaleX: 1, duration: 0.45, ease: 'power2.out' }, 38.9);
+      tw('#outSub', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, 39.05);
+
+      gsap.utils.toArray('#outro .osum').forEach((el, i) => {
+        const t = 39.35 + i * 0.24;
+        tl.fromTo(el, { opacity: 0, y: 22, scale: 0.88 }, { opacity: 1, y: 0, scale: 1, duration: 0.35, ease: 'back.out(1.8)' }, t);
+        const tick = el.querySelector('.otick path');
+        if (tick) tl.fromTo(tick, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.3, ease: 'power2.out' }, t + 0.22);
+      });
+      gsap.utils.toArray('#outro .oarr').forEach((el, i) => {
+        tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: 'power2.out' }, 39.57 + i * 0.24);
+      });
+
+      tw('#outTry', { opacity: 0, clipPath: 'inset(-15% 100% -15% 0%)' },
+        { opacity: 1, clipPath: 'inset(-15% 0% -15% 0%)', duration: 0.6, ease: 'power2.inOut' }, 41.3);
+      tw('#outTryHl', { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: 'power2.out' }, 41.85);
+      tw('#outNote', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' }, 42.05);
+      tw('#outCode', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' }, 42.35);
+
+      // mascots
+      tw('#outDuck', { opacity: 0, scale: 0.4, rotate: 8 }, { opacity: 1, scale: 1, rotate: 4, duration: 0.55, ease: 'back.out(1.7)' }, 39.35);
+      tw('#outTiger', { opacity: 0, scale: 0.4, rotate: -8 }, { opacity: 1, scale: 1, rotate: -5, duration: 0.55, ease: 'back.out(1.7)' }, 39.75);
+      tw('#os1', { opacity: 0, scale: 0, rotate: -30 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.4, ease: 'back.out(2)' }, 40.4);
+      tw('#os2', { opacity: 0, scale: 0, rotate: 30 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.4, ease: 'back.out(2)' }, 40.65);
+
+      // hide intro / outro-only initial states where needed
+      window.__timelines['main'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
