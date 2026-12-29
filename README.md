@@ -95,6 +95,9 @@ and costs a few milliseconds instead of a GPU round-trip.
 |---|---|
 | `src/card.js` | mask → contour → extrusion → shape description |
 | `src/heic.js` | HEIC/HEIF → JPEG fallback via libheif WASM (lazy) |
+| `src/ai-cutout.js` | optional on-device AI background removal (MediaPipe DeepLab-V3, lazy) |
+| `public/models/` | DeepLab-V3 `.tflite` model (2.8 MB) |
+| `public/mediapipe/wasm/` | MediaPipe vision WASM runtime (~13.5 MB, cached after first use) |
 | `src/compile.js` | image → `.mind`, inline compiler (no worker — avoids `os error 123`) |
 | `src/main.js` | upload page: drop, analyse, preview, hand-off |
 | `src/preview.js` | three.js viewport for the upload page |
@@ -111,6 +114,28 @@ decoded in the browser with a WebAssembly build of libheif (`src/heic.js`) and
 re-encoded to JPEG automatically; the ~2 MB decoder is lazy-loaded only when a
 HEIC picture is actually picked, so normal uploads never pay for it.
 
+## Automatic background removal (AI)
+
+When the simple border flood-fill cannot find a background (busy photo), the
+page falls back to **on-device AI segmentation** — Google MediaPipe
+Image Segmenter with **DeepLab-V3** (`src/ai-cutout.js`):
+
+- Runs entirely in the browser (WASM), no photo leaves the device.
+- Recognises 20 Pascal-VOC classes: **bird, cat, dog, cow, horse, sheep,
+  potted plant**, person, car, bottle, chair, sofa, etc. The biggest
+  non-background class becomes the cutout automatically (e.g. a duck or parrot
+  is found as `bird`).
+- Cost: ~2.8 MB model + ~13.5 MB WASM runtime in `public/`, downloaded **only
+  the first time** it is needed and cached afterwards. Inference ~0.1–1 s on
+  CPU/GPU.
+- If no known class is found the picture stays unselected and the green brush
+  is used as before. The brush always remains for fine-tuning.
+
+Apache-2.0 (MediaPipe Tasks Vision + DeepLab-V3 model).
+For arbitrary objects outside those 20 classes, a larger general model such as
+`@imgly/background-removal` (~40–55 MB first download, AGPL-3.0) could be added
+later.
+
 ## Shape description
 
 `describeShape()` reports one phrase plus two numbers:
@@ -125,9 +150,11 @@ normalisation a plain box reads as a box and an oval reads as round.
 ## Known limits
 
 - **Cutout quality is the whole game.** A uniform border gives a clean cutout;
-  a busy or gradient border selects **nothing** at first, so the user paints
-  the wanted object with the green *Select wanted* brush (or cuts with red).
-  Faded pixels in the picture are not in the 3D object.
+  a busy or gradient border first tries the on-device AI segmenter (for its 20
+  known classes), and if nothing is recognised selects **nothing** at first,
+  so the user paints the wanted object with the green *Select wanted* brush.
+  Faded pixels in the picture are not in the 3D object. The AI mask is coarse
+  (257×257 model input) — the brush refines the edges.
 - **One silhouette.** Holes and separate pieces are ignored — the largest closed
   loop wins. A picture of a cup with a handle still reads as one shape; a picture
   of three separate objects keeps only the biggest.

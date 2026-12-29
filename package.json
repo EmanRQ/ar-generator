@@ -9,6 +9,7 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.5.0",
     "libheif-js": "^1.23.7",
     "mind-ar": "1.2.5",
     "three": "^0.160.1"

@@ -170,8 +170,24 @@ async function openPicture(file, onConvert) {
 const MASK_NOTES = {
   alpha: 'Kept the transparent part of the picture — the cutout was already in the file.',
   wand: 'We removed the background automatically. Green adds to the object; red cuts away.',
+  ai: 'Background removed automatically by on-device AI. Green adds parts; red cuts them away.',
   none: 'We could not spot the object automatically, so nothing is selected yet. Paint over what you want with the green Select wanted brush.',
 };
+
+/**
+ * On-device AI cutout (MediaPipe DeepLab-V3, loaded lazily). Only called when
+ * the simple border flood-fill could not find a background.
+ */
+async function tryAiCutout(res) {
+  try {
+    report('removing background automatically…');
+    const { aiSubjectMask } = await import('./ai-cutout.js');
+    return await aiSubjectMask(res.canvas);
+  } catch (err) {
+    console.warn('AI cutout unavailable', err);
+    return null;
+  }
+}
 
 dropEl.addEventListener('dragover', (e) => {
   e.preventDefault();
@@ -344,6 +360,23 @@ async function handleFile(file) {
   try {
     result = analyse(img);
     sourceImg = img;
+
+    // Busy photo and no clear background? Ask the on-device AI segmenter to
+    // find the main subject (bird, cat, dog, potted plant, …) and cut the
+    // background away automatically.
+    if (result.method === 'none') {
+      const ai = await tryAiCutout(result);
+      if (id !== runId) return;
+      if (ai) {
+        const aiResult = rebuildFromMask(result, ai.mask);
+        if (aiResult && aiResult.shape) {
+          aiResult.method = 'ai';
+          aiResult.aiLabel = ai.label;
+          result = aiResult;
+        }
+      }
+    }
+
     resetMask = result.mask.slice();
     history = [];
     undoCount = 0;
@@ -351,7 +384,11 @@ async function handleFile(file) {
     lastPoint = null;
     setBrushMode('keep');
     updateEditUi();
-    logDiag('picture', { method: result.method, coverage: result.shape?.coverage ?? 0 });
+    logDiag('picture', {
+      method: result.method,
+      aiLabel: result.aiLabel ?? null,
+      coverage: result.shape?.coverage ?? 0,
+    });
   } catch (err) {
     if (id !== runId) return;
     console.error(err);
@@ -428,9 +465,11 @@ function showResult() {
   }
 
   shapeTitleEl.textContent = result.shape.title;
-  const methodNote = result.method === 'none'
-    ? 'You are painting the object by hand. Green adds parts; red cuts them away.'
-    : (MASK_NOTES[result.method] ?? '');
+  const methodNote = result.method === 'ai'
+    ? `Background removed automatically by AI${result.aiLabel ? ` (found: ${result.aiLabel})` : ''}. Green adds parts; red cuts them away.`
+    : result.method === 'none'
+      ? 'You are painting the object by hand. Green adds parts; red cuts them away.'
+      : (MASK_NOTES[result.method] ?? '');
   maskNoteEl.textContent =
     methodNote + ` The shape covers ${result.shape.coverage}% of the picture.`;
 
