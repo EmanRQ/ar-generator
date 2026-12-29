@@ -8,6 +8,7 @@ needed. Credit is optional.
 |---|---|---|---|
 | `duck-mallard.jpg` | Male mallard duck on white background — visible **beak, wing, tail, feet** (907 × 747) | [File:Duck-293474 white background.jpg](https://commons.wikimedia.org/wiki/File:Duck-293474_white_background.jpg) — author Kapa65 | CC0 1.0 |
 | `scarlet-macaw.jpg` | Scarlet macaw on a white background, perched on a branch — visible **beak, wing, tail** | [File:Scarlet-macaw-isolated.jpg](https://commons.wikimedia.org/wiki/File:Scarlet-macaw-isolated.jpg) | CC0 1.0 |
+| `tiger-siberian.png` | Complete tiger portrait (ears, eyes, whiskers, fur) with a transparent background — used for the tiger example in the demo video | [File:Sibirischer tiger de edit02.jpg](https://commons.wikimedia.org/wiki/File:Sibirischer_tiger_de_edit02.jpg) — S. Taheri, edited by Fir0002 (background removed to make the PNG) | CC BY-SA 4.0 / CC BY-SA 2.5 |
 
 ## How to use
 

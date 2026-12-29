@@ -126,7 +126,7 @@
     </style>
   </head>
   <body>
-    <div id="root" data-composition-id="main" data-start="0" data-duration="44.6" data-width="1920" data-height="1080">
+    <div id="root" data-composition-id="main" data-start="0" data-duration="55.45" data-width="1920" data-height="1080">
       <div id="board"></div>
 
       <!-- ============ INTRO ============ -->
@@ -166,7 +166,7 @@
         <div id="phoneBezel"></div>
         <video id="vidA" class="clip vid" data-start="5.6" data-duration="20.96" data-track-index="0"
           src="assets/rawA.mp4" muted playsinline preload="auto"></video>
-        <video id="vidB" class="clip vid" data-start="26.56" data-duration="11.4" data-media-start="0.8"
+        <video id="vidB" class="clip vid" data-start="26.56" data-duration="22.24"
           data-track-index="0" src="assets/rawB.mp4" muted playsinline preload="auto"></video>
       </div>
 
@@ -236,7 +236,7 @@
         </div>
       </div>
 
-      <div class="beat clip" id="b7" data-start="26.56" data-duration="3.64" data-track-index="2">
+      <div class="beat clip" id="b7" data-start="26.56" data-duration="3.04" data-track-index="2">
         <div class="beatInner">
           <div class="eyebrow">EXAMPLE 2</div>
           <div class="head">Now a tiger!</div>
@@ -246,28 +246,56 @@
         </div>
       </div>
 
-      <div class="beat clip" id="b8" data-start="30.2" data-duration="3.8" data-track-index="2">
+      <div class="beat clip" id="b8" data-start="29.6" data-duration="3.8" data-track-index="2">
         <div class="beatInner">
-          <div class="eyebrow">SAME MAGIC</div>
-          <div class="head">A 3D tiger in seconds</div>
-          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 5, 260 22, 400 10 S 500 8, 534 14" /></svg>
-          <div class="sub">Transparent PNGs keep their cutout.</div>
-          <div class="sub2">Everything else is cut out automatically, or refined with the green / red brush.</div>
+          <div class="eyebrow">CLEAN CUTOUT</div>
+          <div class="head">A complete tiger</div>
+          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 6, 260 21, 400 10 S 500 7, 534 14" /></svg>
+          <div class="sub">This transparent PNG keeps its sharp cutout.</div>
+          <div class="sub2">Ears, eyes, whiskers — all intact.</div>
         </div>
       </div>
 
-      <div class="beat clip" id="b9" data-start="34.0" data-duration="3.96" data-track-index="2">
+      <div class="beat clip" id="b9" data-start="33.4" data-duration="3.0" data-track-index="2">
+        <div class="beatInner">
+          <div class="eyebrow">3D POP-UP</div>
+          <div class="head">A 3D tiger pop-up</div>
+          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 6, 260 21, 400 10 S 500 7, 534 14" /></svg>
+          <div class="sub">Drag to spin it — the panel names the shape.</div>
+        </div>
+      </div>
+
+      <div class="beat clip" id="b10" data-start="36.4" data-duration="3.0" data-track-index="2">
         <div class="beatInner">
           <div class="eyebrow">READY TO USE</div>
           <div class="head">Details &amp; recent pictures</div>
           <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 6, 260 21, 400 10 S 500 7, 534 14" /></svg>
           <div class="sub">The “What we see” panel names the shape.</div>
-          <div class="sub2">The last 24 hours of pictures stay in Recent pictures.</div>
+          <div class="sub2">Last 24 hours stay in Recent pictures.</div>
+        </div>
+      </div>
+
+      <div class="beat clip" id="b11" data-start="39.4" data-duration="3.8" data-track-index="2">
+        <div class="beatInner">
+          <div class="eyebrow">STEP 4 · SCAN &amp; VIEW</div>
+          <div class="head">Open the AR viewer</div>
+          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 6, 260 21, 400 10 S 500 7, 534 14" /></svg>
+          <div class="sub">Allow the camera, then point it at the tiger picture.</div>
+        </div>
+      </div>
+
+      <div class="beat clip" id="b12" data-start="43.2" data-duration="5.6" data-track-index="2">
+        <div class="beatInner">
+          <div class="eyebrow">LOCKED ON!</div>
+          <div class="head">The tiger pops out in AR!</div>
+          <svg class="ul" viewBox="0 0 540 26"><path pathLength="1" d="M6 15 C 120 6, 260 21, 400 10 S 500 7, 534 14" /></svg>
+          <div class="sub">The 3D tiger sits right on the printed picture.</div>
+          <div class="sub2">Drag to spin · pinch to zoom · double-tap to reset.</div>
         </div>
       </div>
 
       <!-- ============ OUTRO ============ -->
-      <div id="outro" class="clip" data-start="37.96" data-duration="6.64" data-track-index="1">
+      <div id="outro" class="clip" data-start="48.8" data-duration="6.65" data-track-index="1">
         <div id="outTitle">Jom Kenal</div>
         <div id="outHl"></div>
         <div id="outSub">AR Generator — a web tool for primary Science</div>
@@ -325,11 +353,11 @@
       // ---------- PHONE IN / OUT ----------
       tl.fromTo('#phoneWrap', { opacity: 0, y: 40, scale: 0.95 },
         { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: 'back.out(1.4)' }, 5.5);
-      tl.to('#phoneWrap', { opacity: 0, y: 36, duration: 0.45, ease: 'power2.in' }, 37.9);
+      tl.to('#phoneWrap', { opacity: 0, y: 36, duration: 0.45, ease: 'power2.in' }, 48.74);
 
       // ---------- FLOW BAR ----------
       tl.fromTo('#flowBar', { opacity: 0, y: -14 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out' }, 5.55);
-      tl.to('#flowBar', { opacity: 0, y: -14, duration: 0.4, ease: 'power2.in' }, 37.86);
+      tl.to('#flowBar', { opacity: 0, y: -14, duration: 0.4, ease: 'power2.in' }, 48.7);
       const flow = [['#fs1', 5.8, 8.4], ['#fs2', 8.45, 11.2], ['#fs3', 11.25, 17.9], ['#fs4', 17.95, 20.9]];
       flow.forEach(([sel, start, tick], i) => {
         tw(sel + ' .fhl', { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: 'power2.out' }, start);
@@ -341,7 +369,7 @@
       tl.fromTo('#pointArrow', { opacity: 0 }, { opacity: 1, duration: 0.15 }, 5.95);
       tw('#pointArrow .pa1', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.55, ease: 'power2.inOut' }, 6.0);
       tw('#pointArrow .pa2', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.3, ease: 'power2.out' }, 6.5);
-      tl.to('#pointArrow', { opacity: 0, duration: 0.35 }, 37.8);
+      tl.to('#pointArrow', { opacity: 0, duration: 0.35 }, 48.7);
 
       // ---------- CAPTION BEATS ----------
       function beat(id, start) {
@@ -361,36 +389,39 @@
       beat('b5', 17.9);
       beat('b6', 20.4);
       beat('b7', 26.56);
-      beat('b8', 30.2);
-      beat('b9', 34.0);
+      beat('b8', 29.6);
+      beat('b9', 33.4);
+      beat('b10', 36.4);
+      beat('b11', 39.4);
+      beat('b12', 43.2);
 
       // ---------- OUTRO ----------
       tw('#outTitle', { opacity: 0, clipPath: 'inset(-15% 100% -15% 0%)' },
-        { opacity: 1, clipPath: 'inset(-15% 0% -15% 0%)', duration: 0.8, ease: 'power2.inOut' }, 38.15);
-      tw('#outHl', { scaleX: 0 }, { scaleX: 1, duration: 0.45, ease: 'power2.out' }, 38.9);
-      tw('#outSub', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, 39.05);
+        { opacity: 1, clipPath: 'inset(-15% 0% -15% 0%)', duration: 0.8, ease: 'power2.inOut' }, 48.98);
+      tw('#outHl', { scaleX: 0 }, { scaleX: 1, duration: 0.45, ease: 'power2.out' }, 49.73);
+      tw('#outSub', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, 49.88);
 
       gsap.utils.toArray('#outro .osum').forEach((el, i) => {
-        const t = 39.35 + i * 0.24;
+        const t = 50.18 + i * 0.24;
         tl.fromTo(el, { opacity: 0, y: 22, scale: 0.88 }, { opacity: 1, y: 0, scale: 1, duration: 0.35, ease: 'back.out(1.8)' }, t);
         const tick = el.querySelector('.otick path');
         if (tick) tl.fromTo(tick, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.3, ease: 'power2.out' }, t + 0.22);
       });
       gsap.utils.toArray('#outro .oarr').forEach((el, i) => {
-        tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: 'power2.out' }, 39.57 + i * 0.24);
+        tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: 'power2.out' }, 50.4 + i * 0.24);
       });
 
       tw('#outTry', { opacity: 0, clipPath: 'inset(-15% 100% -15% 0%)' },
-        { opacity: 1, clipPath: 'inset(-15% 0% -15% 0%)', duration: 0.6, ease: 'power2.inOut' }, 41.3);
-      tw('#outTryHl', { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: 'power2.out' }, 41.85);
-      tw('#outNote', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' }, 42.05);
-      tw('#outCode', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' }, 42.35);
+        { opacity: 1, clipPath: 'inset(-15% 0% -15% 0%)', duration: 0.6, ease: 'power2.inOut' }, 52.13);
+      tw('#outTryHl', { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: 'power2.out' }, 52.68);
+      tw('#outNote', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' }, 52.88);
+      tw('#outCode', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' }, 53.18);
 
       // mascots
-      tw('#outDuck', { opacity: 0, scale: 0.4, rotate: 8 }, { opacity: 1, scale: 1, rotate: 4, duration: 0.55, ease: 'back.out(1.7)' }, 39.35);
-      tw('#outTiger', { opacity: 0, scale: 0.4, rotate: -8 }, { opacity: 1, scale: 1, rotate: -5, duration: 0.55, ease: 'back.out(1.7)' }, 39.75);
-      tw('#os1', { opacity: 0, scale: 0, rotate: -30 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.4, ease: 'back.out(2)' }, 40.4);
-      tw('#os2', { opacity: 0, scale: 0, rotate: 30 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.4, ease: 'back.out(2)' }, 40.65);
+      tw('#outDuck', { opacity: 0, scale: 0.4, rotate: 8 }, { opacity: 1, scale: 1, rotate: 4, duration: 0.55, ease: 'back.out(1.7)' }, 50.18);
+      tw('#outTiger', { opacity: 0, scale: 0.4, rotate: -8 }, { opacity: 1, scale: 1, rotate: -5, duration: 0.55, ease: 'back.out(1.7)' }, 50.58);
+      tw('#os1', { opacity: 0, scale: 0, rotate: -30 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.4, ease: 'back.out(2)' }, 51.23);
+      tw('#os2', { opacity: 0, scale: 0, rotate: 30 }, { opacity: 1, scale: 1, rotate: 0, duration: 0.4, ease: 'back.out(2)' }, 51.48);
 
       // hide intro / outro-only initial states where needed
       window.__timelines['main'] = tl;
